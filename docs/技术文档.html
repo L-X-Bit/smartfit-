@@ -105,7 +105,7 @@
     <li>四、AI 技术方案 <span class="small">选型理由 / Agent 编排 / RAG / 提示词工程 / 校验与安全 / 优化策略</span></li>
     <li>五、核心功能实现 <span class="small">打卡计量 / 计划闭环 / 饮食配比 / 拍照识热量 / 设备同步 / 社区算法</span></li>
     <li>六、测试与部署 <span class="small">测试策略 / 用例与结果 / 部署方案 / 环境配置</span></li>
-    <li>七、评测与可信度验证 <span class="small">图像识别准确率（24 道菜实测）/ 知识库检索五条证据 / 消融实验 / 一键复现</span></li>
+    <li>七、评测与可信度验证 <span class="small">图像识别准确率（268 道菜 + 62 张自摄实测）/ 知识库检索五条证据（四模式 × 三分数据）/ 失败案例复盘 / 一键复现</span></li>
     <li>八、总结与展望 <span class="small">技术创新点 / 应用创新点 / 不足与迭代方向</span></li>
     <li>附录 <span class="small">目录结构 / 依赖清单 / 接口清单</span></li>
   </ol>
@@ -239,7 +239,7 @@
     <div class="layer-title">▎AI 能力层（Agent / RAG / Guardrail）</div>
     <div class="layer-body">
       <span class="chip o">Profile Builder</span><span class="chip o">Plan Agent（6 阶段）</span><span class="chip o">Coach Agent（SSE）</span>
-      <span class="chip o">Diet Agent</span><span class="chip o">BM25 + Hybrid Retriever</span><span class="chip o">Output Validator</span>
+      <span class="chip o">Diet Agent</span><span class="chip o">BM25 + TF-IDF 向量 + RRF</span><span class="chip o">Output Validator</span>
       <span class="chip o">Safety Auditor</span><span class="chip o">Semantic Cache</span><span class="chip o">Observability</span>
       <span class="chip o">Rule Engine（降级）</span>
     </div>
@@ -296,7 +296,9 @@
 │   │   ├── ai/                   # ★ AI 能力层（见第四章）
 │   │   │   ├── provider.js       # OpenAI 兼容客户端（超时/重试/流式/多模态）
 │   │   │   ├── prompts.js        # 提示词工程（系统提示 + 用户提示模板）
-│   │   │   ├── rag.js            # BM25 索引 + 混合检索 + MMR 去冗余
+│   │   │   ├── rag.js            # BM25 索引 + 对外检索接口 + 五段可解释
+│   │   │   ├── hybridRetrieval.js # TF-IDF 向量通道 + RRF 融合 + 特征重排（四模式）
+│   │   │   ├── ragBench.js       # 检索基准：dev/val/holdout + 四模式 + 食物别名集
 │   │   │   ├── validators.js     # 结构化输出容错解析与归一化校验
 │   │   │   ├── profile.js        # 用户画像构建 + 安全过滤规则
 │   │   │   ├── planAgent.js      # 训练计划六阶段编排
@@ -400,20 +402,43 @@
   <li><b>能力对齐：</b><code>stream</code>、<code>response_format: json_object</code>、<code>image_url</code> 多模态三条关键能力在各家实现一致。</li>
 </ul>
 
-<h3>4.1.3 为什么检索用 BM25 而不是向量数据库</h3>
+<h3>4.1.3 检索方案演进：从「单路 BM25」到「双通道 + RRF + 特征重排」</h3>
+<p class="small">
+  省赛版本对检索层做了一次完整升级，并且<b>把升级前后的四路都留在代码里可切换、可消融</b>——
+  这样"某一路是不是装饰"就不需要相信作者，跑一次评测就能看出来。
+</p>
 <table>
-  <thead><tr><th style="width: 24%;">维度</th><th style="width: 38%;">BM25（本项目采用）</th><th style="width: 38%;">向量检索</th></tr></thead>
+  <thead><tr><th style="width: 18%;">模式</th><th style="width: 44%;">做法</th><th style="width: 38%;">想验证什么 / 实测结论（dev 27 条）</th></tr></thead>
   <tbody>
-    <tr><td>知识库规模适配</td><td>65 + 76 + 25 ≈ 166 条，词法检索召回已足够</td><td>条数少时优势不明显，仍需 BM25 兜底</td></tr>
-    <tr><td>运行依赖</td><td>纯 JS 实现，零依赖、零网络、毫秒级</td><td>需 embedding 服务或本地模型（数百 MB）</td></tr>
-    <tr><td>可解释性</td><td>可输出命中词与 IDF 权重，便于调试与演示</td><td>相似度为黑盒</td></tr>
-    <tr><td>中文处理</td><td>单字 + 二元组（bigram）切分，无需分词词典</td><td>依赖模型分词能力</td></tr>
-    <tr><td>扩展性</td><td>规模上万条后性能与效果下降</td><td>规模大时更优</td></tr>
+    <tr><td><code>bm25</code></td><td>中文单字 + 二元组词法检索，k1=1.5 / b=0.75</td><td>上一版基线：Recall@1 88.9% / MRR 0.9444</td></tr>
+    <tr><td><code>vector</code></td><td>TF-IDF 余弦：sublinear-tf × idf 组成稀疏单位向量，取点积</td><td>只靠整体词面重合：Recall@1 85.2%，<b>比词法低 3.7 pt</b></td></tr>
+    <tr><td><code>rrf</code></td><td>两路名次融合（Reciprocal Rank Fusion, k=60），只用名次不用分数</td><td>两路是否互补：<b>与基线完全并列</b>（Δ=0）</td></tr>
+    <tr><td><code>hybrid</code> ★</td><td>RRF 后再做特征重排：二元组覆盖率 / 最长连续短语 / BM25 保底权重</td><td>成对重排能否压掉"词都对但答非所问"：<b>仍与基线并列</b>（Δ=0）</td></tr>
+  </tbody>
+</table>
+<div class="warn">
+  <b>一个不粉饰的工程结论：在本项目的语料上，混合检索没有超过 BM25 基线。</b><br/>
+  指南只有 25 条，词法通道已经接近这个语料的上限，融合与重排都找不到增量空间。
+  我们没有把这件事藏起来，而是把它做成了报告里的「相对 BM25 的增益表」：dev 上 Δ=0，holdout 上三路同为 40%，
+  只有纯向量通道在 holdout 上高 6.7 pt——<b>恰好说明向量通道补的是"零词面重合"这个盲区，只是被小语料平均掉了</b>。
+  因此下一步的性价比排序是：<b>扩词表 → 扩语料 → 换稠密向量</b>，而不是继续调融合权重。
+  默认仍选 <code>hybrid</code>，理由写在 <code>ragBench.js</code> 的并列决策注释里：多一路是给词表外问法买的保险，代价 +0.4 ms；
+  想要最简部署，<code>RAG_MODE=bm25</code> 一行切回，指标不变。
+</div>
+<table>
+  <thead><tr><th style="width: 24%;">维度</th><th style="width: 38%;">词法通道 BM25（保留为基线）</th><th style="width: 38%;">向量/融合通道（本轮新增）</th></tr></thead>
+  <tbody>
+    <tr><td>知识库规模适配</td><td>65 动作 + 268 食物 + 25 指南，词法召回已接近上限</td><td>条数少时优势不明显，本轮实测即印证</td></tr>
+    <tr><td>运行依赖</td><td>纯 JS 实现，零依赖、零网络、毫秒级</td><td><b>同样是纯 JS</b>：TF-IDF 稀疏向量本地计算，不需要 embedding 服务（现场断网可跑）</td></tr>
+    <tr><td>可解释性</td><td>输出命中词与 IDF 权重</td><td>余弦相似度可逐词分解，融合过程给名次与特征值，<b>不比 BM25 更黑</b></td></tr>
+    <tr><td>中文处理</td><td>单字 + 二元组（bigram）切分，无需分词词典</td><td>复用同一套分词器，两路可比</td></tr>
+    <tr><td>可证伪性</td><td>换问法即变排名</td><td>四模式可切换 + dev/val/holdout 三分数据，指标可被外部复算</td></tr>
   </tbody>
 </table>
 <p class="small">
-  结论：在当前规模下选择 BM25 + 结构化过滤 + 标签加权 + MMR 去冗余的<b>混合检索</b>；
-  <code>BM25Index</code> 被封装为独立类，未来替换为向量检索只需替换 <code>score()</code> 实现（策略模式），上层接口不变。
+  代码落点：<code>server/src/ai/hybridRetrieval.js</code>（向量通道、RRF、重排权重）、<code>server/src/ai/rag.js</code>（对外检索接口 + 五段可解释）、
+  <code>server/src/ai/ragBench.js</code>（三分数据 + 四模式消融 + 食物别名基准）。
+  复算：<code>node tools/eval-rag.mjs</code>（离线 &lt; 10 秒）；在线：<code>GET /api/rag/bench</code>。
 </p>
 
 <h2>4.2 集成方式：AI 能力如何嵌入 Web 应用</h2>
@@ -538,7 +563,7 @@
     <tr><td>语义缓存</td><td>以「用户 + 量化后的画像 + 请求参数」生成指纹，LRU + TTL(30min) 缓存生成结果；命中则跳过模型调用</td><td>重复生成耗时由秒级降至毫秒级；演示反复点击不产生额外费用</td></tr>
     <tr><td>流式输出</td><td>教练对话使用 SSE 逐 token 推送，前端边收边渲染</td><td>首字延迟从「等待完整回答（数秒）」降至 &lt;1.5s，感知速度提升明显</td></tr>
     <tr><td>查询扩展</td><td>口语词 → 知识库用词的映射表（膝盖→膝关节/低冲击/替代动作…共 18 组）</td><td>实测「膝盖有伤怎么减脂」由命中"大体重减脂"修正为命中"关节不适人群的替代动作"</td></tr>
-    <tr><td>混合检索 + MMR</td><td>结构化过滤（器械/难度/伤病）→ BM25 → 标签加权 → MMR 去冗余</td><td>避免 6 条结果全为深蹲类动作，方案多样性提升</td></tr>
+    <tr><td>混合检索 + MMR</td><td>结构化过滤（器械/难度/伤病）→ 双通道检索（BM25 + TF-IDF 向量）→ RRF 名次融合 → 特征重排 → 标签加权 → MMR 去冗余</td><td>避免 6 条结果全为深蹲类动作（多样性）；四模式可消融，某一路没用能被当场看出</td></tr>
     <tr><td>超时与重试</td><td><code>AbortController</code> 控制 45s 超时；网络错误/429/5xx 指数退避重试 1 次</td><td>偶发抖动不再直接导致功能失败</td></tr>
     <tr><td>JSON 模式兼容降级</td><td>先带 <code>response_format</code>；供应商返回 400 时自动去掉该字段重试</td><td>兼容不支持 JSON 模式的模型，扩大可接入范围</td></tr>
     <tr><td>修复重试</td><td>校验失败时把 <code>errors</code> 回灌给模型，要求"只输出修正后的 JSON"</td><td>显著提升弱模型的一次成功率，重试次数计入观测指标</td></tr>
@@ -1267,19 +1292,24 @@ npm start            # 后端启动并直接托管 web/dist，访问 http://loca
 评审用 <code>curl -N</code> 抓一次流即可看到，不需要任何前端配合；<code>done</code> 事件也会带上同一份 <code>retrieval</code> 诊断。
 </p>
 <p>
-<b>证据三 · 检索质量有 golden 标注：</b>27 个人工编写的「口语提问 → 应命中哪条指南」，
-指标与<b>关闭查询扩展的消融对照</b>如下（<code>GET /api/rag/bench</code>、<code>tools/eval-rag.mjs</code>）：
+<b>证据三 · 检索质量有 golden 标注，并且做了「三分数据 + 四模式消融」：</b>
+dev（27 条，调参用）/ val（12 条，选默认模式）/ holdout（15 条，系统冻结后才写、只跑一次），
+外加食物别名集（932 条）。全部可用 <code>GET /api/rag/bench</code> 或 <code>node tools/eval-rag.mjs</code> 复算。
 </p>
 <table>
-  <thead><tr><th style="width: 28%;">指标</th><th style="width: 22%;">启用查询扩展</th><th style="width: 24%;">关闭扩展（消融）</th><th style="width: 26%;">结论</th></tr></thead>
+  <thead><tr><th style="width: 22%;">数据集</th><th style="width: 16%;">Recall@1</th><th style="width: 16%;">Recall@3</th><th style="width: 14%;">MRR</th><th style="width: 32%;">读法</th></tr></thead>
   <tbody>
-    <tr><td>Recall@1</td><td><b>81.5%</b></td><td>77.8%</td><td>扩展有效（+3.7pt）</td></tr>
-    <tr><td>Recall@3</td><td><b>92.6%</b></td><td>92.6%</td><td>持平</td></tr>
-    <tr><td>Recall@5</td><td><b>100%</b></td><td>100%</td><td>全部命中前 5</td></tr>
-    <tr><td>MRR</td><td><b>0.887</b></td><td>0.8562</td><td>排名更靠前</td></tr>
-    <tr><td>单次检索耗时</td><td><b>0.82 ms</b></td><td>0.13 ms</td><td>扩展开销可忽略</td></tr>
+    <tr><td>dev（27 条，调参）</td><td><b>88.9%</b></td><td><b>100%</b></td><td><b>0.9444</b></td><td>带乐观偏置的上界；关掉查询扩展掉到 77.8%</td></tr>
+    <tr><td>val（12 条，选模）</td><td><b>83.3%</b></td><td>91.7%</td><td>0.875</td><td>措辞换成"替家人问 / 带方言"，只用于选默认模式</td></tr>
+    <tr><td>holdout（15 条，最终考卷）</td><td><b>40%</b></td><td>66.7%</td><td>0.5489</td><td><b>不好看但照报</b>：失败 3 条全是零词面重合的纯口语，暴露的是词表与语料规模</td></tr>
+    <tr><td>食物别名集（932 条）</td><td><b>96.89%</b></td><td>99.89%</td><td>—</td><td>回归上限参考，直接对应拍照识别的库内命中率</td></tr>
   </tbody>
 </table>
+<p class="small">
+  四模式对照（dev）：<code>bm25</code> 88.9 / <code>vector</code> 85.2 / <code>rrf</code> 88.9 / <code>hybrid</code> 88.9（MRR 0.9444）——
+  三路并列，说明融合与重排在本语料上没有增量；而在 holdout 上纯向量通道比词法高 6.7 pt，说明它补的正是"零词面重合"这个盲区。
+  <b>调参记录也公开</b>：早期版本给「标题命中」较高权重，dev 上尚可、val 上 Recall@1 从 83.3% 掉到 75% → 该特征被置 0、BM25 权重提到 0.55 当安全带。
+</p>
 <p>
 <b>证据四 · 现场可跑的 RAG 消融实验：</b><code>POST /api/rag/ablation</code> 对同一问题分别「给 / 不给」知识库上下文各生成一份答案。
 实测「我膝盖不舒服，还想减脂，该怎么练」：有 RAG 的一侧给出「BMI 23.7 属正常范围，不必照搬大体重方案」，
@@ -1289,7 +1319,7 @@ npm start            # 后端启动并直接托管 web/dist，访问 http://loca
 </p>
 <p>
 <b>证据五 · 输出随输入变：</b>同一教练接口，问「膝盖疼怎么练」与「增肌蛋白质吃多少」，命中的指南、引用条目、
-注入上下文长度与条数全部不同；扩展规则 19 条、golden 集 27 条、别名表 756 个全部在仓库内可查可改，
+注入上下文长度与条数全部不同；<b>扩展规则 40 条</b>、golden 集 54 条（27 + 12 + 15）、别名表 941 个全部在仓库内可查可改，
 改动后 Recall 指标会立刻变化——这套指标是可被证伪的。
 </p>
 
@@ -1297,12 +1327,16 @@ npm start            # 后端启动并直接托管 web/dist，访问 http://loca
 <pre># 检索评测（无需启动服务）：Recall@K / MRR / 消融对照 → docs/评测报告-检索.md
 node tools/eval-rag.mjs
 
-# 图像识别评测：24 道菜 + 4 张非食物 → docs/评测报告-图像识别.md
+# 图像识别评测：268 道菜 + 4 张非食物 → docs/评测报告-图像识别.md
 node tools/fetch-eval-dataset.mjs   # 固定沿用同一批菜品，保证指标可比
 node tools/eval-vision.mjs          # 需要本地服务与 AI_API_KEY
+node tools/eval-vision.mjs --set reallife   # 团队自摄 62 张 → docs/评测报告-真实生活.md
 
-# 食物名匹配回归：22 个用例（含别名映射与"必须拒绝"的负例）
-node tools/test-food-match.mjs</pre>
+# 食物名匹配回归：25 个用例（含别名映射与"必须拒绝"的负例）
+node tools/test-food-match.mjs
+
+# 一条命令跑完全部离线检查（推荐，CI 同源）：单测 + 食物匹配 + 检索基准门禁 + 结构自检
+node tools/ci.mjs                   # 30 项，退出码可直接挂流水线（.github/workflows/ci.yml）</pre>
 
 <!-- ==================================================================== 八 -->
 <h1>八、总结与展望</h1>
@@ -1316,7 +1350,7 @@ node tools/test-food-match.mjs</pre>
     <tr><td>T3</td><td><b>白名单 + 三层校验的防幻觉</b></td><td>动作来自本地白名单；输出经「容错解析 → 结构校验 → 白名单比对 → 数值夹取 → 周次补全」五重处理，可疑项被剔除并计入修复指标，而非直接报错。</td></tr>
     <tr><td>T4</td><td><b>独立于模型的安全审核（Guardrail）</b></td><td>伤病/慢病 → 禁忌动作映射为纯规则代码，审核结论以自然语言反馈给用户（"已移除「跳绳」：不适合膝关节不适人群"），安全决策透明且不依赖模型自觉。</td></tr>
     <tr><td>T5</td><td><b>同构降级：三套引擎一份契约</b></td><td>大模型 / 修复重试 / 本地规则引擎产出结构完全一致的计划对象，前端零改动；配合"离线知识库模式"的检索式问答，实现无密钥、无网络下的功能完整性与信息诚实性统一。</td></tr>
-    <tr><td>T6</td><td><b>面向中文小知识库的混合检索</b></td><td>自实现单字+bigram 的中文 BM25；叠加结构化过滤（器械/难度/伤病）、标签加权、MMR 去冗余与 18 组口语查询扩展，在零依赖前提下取得稳定召回，且可解释、可替换为向量检索。</td></tr>
+    <tr><td>T6</td><td><b>面向中文小知识库的双通道检索 + 可证伪的评测协议</b></td><td>自实现单字+bigram 的中文 BM25，再叠加 TF-IDF 余弦向量通道与 RRF 名次融合、特征重排，四种模式（bm25 / vector / rrf / hybrid）可一行切换；查询扩展 40 组口语映射。技术上更关键的是<b>评测协议</b>：dev 调参 / val 选模 / holdout 冻结后只跑一次，并公开「相对 BM25 的增益表」——包括 Δ=0 与 holdout 只有 40% 这类对自己不利的数字。一个敢报负增益的检索系统，比一个只报 90% 的可信。</td></tr>
     <tr><td>T7</td><td><b>AI 全链路可观测</b></td><td><code>ai_call_logs</code> + 前端统计面板，记录场景/供应商/耗时/缓存/降级/重试/RAG 命中，使优化决策基于数据而非主观感受。</td></tr>
     <tr><td>T8</td><td><b>多模态识别的双源交叉校验</b></td><td>视觉模型与本地食物库两条独立数据源互相校验：库值优先但需通过「三元组匹配 + 二元组重叠 + 泛化词剔除 + 字符重叠率」验证；两者热量相差 &gt;3 倍时判为误匹配并弃用库值、界面标注相差倍数。把"模型幻觉"与"检索误配"两类错误同时挡住，且每一项结果都向用户标注数据来源。</td></tr>
   </tbody>
