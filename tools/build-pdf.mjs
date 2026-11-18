@@ -12,7 +12,7 @@
  *   · 必须加 --virtual-time-budget，否则图片还没加载完就开始打印，插图会空白；
  *   · 必须加 --no-pdf-header-footer，否则每页会多出页眉页脚的网址和日期。
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -77,3 +77,51 @@ if (pages > LIMIT) {
   process.exit(1);
 }
 console.log(`✓ 页数在 ${LIMIT} 页限制内（余量 ${LIMIT - pages} 页）`);
+
+// ---------------------------------------------------------------- 2. 空白页体检
+/**
+ * 为什么要在构建里查空白页：
+ *   `page-break-before: always` 让每章另起一页，一旦某章末尾只剩 1~2 行溢出，
+ *   就会出现"几乎空白的一页"——人工翻 28 页很容易漏，这里自动判定并给出页码。
+ */
+function checkBlankPages() {
+  const r = spawn('python', [path.join(ROOT, 'tools', 'check-pdf-pages.py'), PDF], {
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+  });
+  let out = '';
+  r.stdout.on('data', (d) => { out += d.toString(); });
+  r.stderr.on('data', () => {});
+  return new Promise((resolve) => r.on('close', () => resolve(out)));
+}
+const blankOut = await checkBlankPages();
+const blankLine = blankOut.split('\n').filter((l) => l.includes('空白页')).pop() || '';
+if (blankOut.includes('没有空白页')) {
+  console.log(`✓ 空白页体检：${blankLine.trim()}`);
+} else if (blankLine) {
+  console.warn(`⚠ 空白页体检：${blankLine.trim()}（请调整 break/layout 后重跑）`);
+}
+
+// ---------------------------------------------------------------- 3. 同步导出 Word 版
+/**
+ * Word 与 PDF 用同一份 HTML 做源，保证目录、章节、表格、图片、配色一一对应；
+ * 页数会因排版引擎不同而不同（Word 的行高/单元格内边距更宽松），但内容不允许有差异。
+ */
+const DOCX = PDF.replace(/\.pdf$/i, '.docx');
+const docxCode = await new Promise((resolve) => {
+  const p = spawn('python', [path.join(ROOT, 'tools', 'html2docx.py'), HTML, DOCX], {
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+    stdio: 'inherit',
+  });
+  p.on('error', (e) => { console.error(`⚠ 生成 Word 失败：${e.message}`); resolve(1); });
+  p.on('exit', resolve);
+});
+if (docxCode === 0 && fs.existsSync(DOCX)) {
+  const media = (() => {
+    // 数一下 docx 里嵌了多少张图（zip 内的 word/media/*）
+    try {
+      const list = spawnSync('tar', ['-tf', DOCX], { encoding: 'utf8' });
+      return (list.stdout || '').split('\n').filter((l) => l.includes('word/media/')).length;
+    } catch { return -1; }
+  })();
+  console.log(`✓ Word 版已同步导出（内嵌图片 ${media} 张），与 PDF 同一份 HTML 源`);
+}

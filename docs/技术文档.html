@@ -9,9 +9,11 @@
   * { box-sizing: border-box; }
   body {
     font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
-    font-size: 9.2pt; line-height: 1.38; color: #1f2937; margin: 0;
+    font-size: 9.2pt; line-height: 1.36; color: #1f2937; margin: 0;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
+  /* 防孤行：段落/列表项至少留 2 行，避免某一页只剩 1~2 行（看起来像空白页） */
+  p, li { orphans: 2; widows: 2; }
   h1, h2, h3, h4 { color: #065f46; font-weight: 700; margin: 0; }
   h1 { font-size: 19pt; margin: 0 0 10pt; padding-bottom: 6pt; border-bottom: 2.5pt solid #10b981; page-break-before: always; page-break-after: avoid; }
   h2 { font-size: 12.4pt; margin: 11pt 0 5pt; padding-left: 8pt; border-left: 4pt solid #10b981; page-break-after: avoid; }
@@ -21,14 +23,14 @@
   ul, ol { margin: 4pt 0 4pt 0; padding-left: 18pt; }
   li { margin: 2pt 0; }
   code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #f1f5f9; padding: 0.5pt 3pt; border-radius: 3pt; color: #0f766e; }
-  pre { font-family: Consolas, monospace; font-size: 8pt; line-height: 1.45; background: #0f172a; color: #d1fae5; padding: 8pt 10pt; border-radius: 6pt; overflow: hidden; white-space: pre-wrap; margin: 6pt 0; }
+  pre { font-family: Consolas, monospace; font-size: 8pt; line-height: 1.34; background: #0f172a; color: #d1fae5; padding: 8pt 10pt; border-radius: 6pt; overflow: hidden; white-space: pre-wrap; margin: 6pt 0; }
   table { width: 100%; border-collapse: collapse; font-size: 8.9pt; margin: 7pt 0; page-break-inside: avoid; }
   th { background: #ecfdf5; color: #065f46; font-weight: 700; text-align: left; }
   th, td { border: 0.6pt solid #cbd5e1; padding: 2.2pt 4.5pt; font-size: 8pt; vertical-align: top; }
   tbody tr:nth-child(even) { background: #f8fafc; }
   figure { margin: 6pt 0; page-break-inside: avoid; }
   /* 限制图片高度并居中：11 张界面截图若都按宽度铺满，会额外吃掉 2~3 页 */
-  figure img { max-height: 53mm; width: auto; max-width: 100%; margin: 0 auto; border: 0.6pt solid #d1d5db; border-radius: 5pt; display: block; }
+  figure img { max-height: 49mm; width: auto; max-width: 100%; margin: 0 auto; border: 0.6pt solid #d1d5db; border-radius: 5pt; display: block; }
   figcaption { font-size: 8.6pt; color: #64748b; text-align: center; margin-top: 3pt; }
   .tip { background: #f0fdf4; border-left: 3.5pt solid #10b981; padding: 6pt 9pt; margin: 7pt 0; font-size: 9.2pt; border-radius: 0 5pt 5pt 0; page-break-inside: avoid; }
   .warn { background: #fffbeb; border-left: 3.5pt solid #f59e0b; padding: 6pt 9pt; margin: 7pt 0; font-size: 9.2pt; border-radius: 0 5pt 5pt 0; page-break-inside: avoid; }
