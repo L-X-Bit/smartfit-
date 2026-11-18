@@ -22,7 +22,7 @@
  *   │   ├── 评测报告-图像识别.pdf / .md
  *   │   ├── 评测报告-真实生活.pdf / .md
  *   │   ├── 失败案例复盘.pdf / .md
- *   │   └── CI-门禁结果.txt（真实运行的 30 项输出）
+ *   │   └── CI-门禁结果.txt（真实运行的 32 项输出）
  *   ├── 4-答辩与演示材料/
  *   │   ├── 省赛-评委质疑应答.pdf / .md
  *   │   ├── 省赛答辩PPT大纲.pdf / .md
@@ -150,9 +150,26 @@ function put(from, toDir, rename, quiet = false) {
   return true;
 }
 
-// ================================================================ 0. 清空 + 建目录
+// ================================================================ 0. 建目录
 log('\n================ 生成省赛提交包 ================\n');
-fs.rmSync(OUT_ROOT, { recursive: true, force: true });
+/**
+ * 默认是**增量更新**：只覆盖本脚本管理的文件，不动你手工加进来/删掉的东西。
+ * 为什么改成这样：有一次整理包时人在资源管理器里改过目录（删了两个文件、把 4- 目录改了名），
+ * 脚本直接 rmSync 整个目录会把人的整理一并抹掉；Windows 下若目录正被资源管理器占用还会 EPERM 中断。
+ * 需要回到"干净的标准结构"时显式加 --clean。
+ */
+const CLEAN = process.argv.includes('--clean');
+if (CLEAN) {
+  log('（--clean：先清空 提交物/ 再重建）');
+  try {
+    fs.rmSync(OUT_ROOT, { recursive: true, force: true });
+  } catch (e) {
+    console.error(`✗ 无法清空 提交物/（${e.code}）。通常是资源管理器正打开着它，关掉窗口后重试，或去掉 --clean 走增量更新。`);
+    process.exit(1);
+  }
+} else if (fs.existsSync(OUT_ROOT)) {
+  log('（增量更新：保留已有文件，仅覆盖本脚本生成的文件；要彻底重建加 --clean）');
+}
 for (const sub of ['1-作品文档', '2-作品源码', '3-评测证据', '4-答辩与演示材料', '5-界面截图']) dir(path.join(OUT, sub));
 
 // ================================================================ 1. Markdown → PDF
@@ -244,7 +261,7 @@ npm run dev        # 后端 :3000 + 前端 :5173 同时启动
 
 | 命令 | 复算什么 | 输出 |
 | --- | --- | --- |
-| \`node tools/ci.mjs\` | **30 项门禁**：21 个单测 + 食物名匹配回归 25 例 + 检索基准阈值 + 结构自检 | 控制台（退出码可直接挂流水线） |
+| \`node tools/ci.mjs\` | **32 项门禁**：21 个单测 + 食物名匹配回归 25 例 + 检索基准阈值 + 结构自检 | 控制台（退出码可直接挂流水线） |
 | \`node tools/eval-rag.mjs\` | 检索评测：4 种模式 × dev/val/holdout + 食物别名集 932 条 | \`docs/评测报告-检索.md\` |
 | \`node tools/test-food-match.mjs\` | 食物名匹配 25 个用例（含"必须拒绝"的负例） | 控制台 |
 | \`node tools/eval-vision.mjs --set reallife\` | 图像识别真实集 62 张（**需要 API Key 与本地服务**） | \`docs/评测报告-真实生活.md\` |
@@ -278,7 +295,7 @@ const evidence = [
 ];
 for (const [from, to] of evidence) put(from, eviDir, to);
 
-// 真实跑一次 CI，把 30 项输出留成证据（评审能看到"门禁是真的在跑"）
+// 真实跑一次 CI，把 32 项输出留成证据（评审能看到"门禁是真的在跑"）
 if (!NO_PDF) {
   log('  … 运行 node tools/ci.mjs 并把输出存档为证据');
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci.mjs')], { cwd: ROOT, encoding: 'utf8' });
@@ -339,13 +356,13 @@ const README = `# 传智杯省赛 · 参赛作品文件包 · 目录与说明
 | 图像识别（团队自摄 62 张真实一餐） | 核心主食材命中 **87.6%**、类别 F1 **75.3%**、库内命中 **84.1%** | 评测报告-真实生活 |
 | 图像识别（公开集 44 道菜） | 核心命中 55.3%、类别 F1 46.8%、**非食物拒识 100%（4/4）** | 评测报告-图像识别 |
 | 知识库检索（RAG） | dev Recall@1 **88.9%** / @3 **100%**；val 83.3%；**holdout 40%（照报）**；食物别名集 932 条 **96.89%** | 评测报告-检索 |
-| 工程质量 | 单测 21 项 + 食物匹配回归 25 例 + **CI 门禁 30 项**（push 即跑） | CI-门禁结果.txt |
+| 工程质量 | 单测 21 项 + 食物匹配回归 25 例 + **CI 门禁 32 项**（push 即跑） | CI-门禁结果.txt |
 | 诚实性 | 最差 6 张照片逐张复盘、公开 Δ=0 与 holdout 40% 两栏不利结果 | 失败案例复盘 |
 
 ## 三、怎么验证我们没说假话（三条命令，离线可跑）
 
 \`\`\`bash
-node tools/ci.mjs          # 30 项门禁全绿（单测 + 回归 + 基准阈值 + 结构自检）
+node tools/ci.mjs          # 32 项门禁全绿（单测 + 回归 + 基准阈值 + 结构自检）
 node tools/eval-rag.mjs    # 检索评测：4 模式 × dev/val/holdout + 食物别名集
 node tools/eval-vision.mjs --set reallife   # 图像识别评测（需 API Key）
 \`\`\`

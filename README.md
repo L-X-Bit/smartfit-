@@ -256,7 +256,7 @@ npm start         # 后端启动并托管前端产物
 | `npm run build` | 构建前端生产包 |
 | `npm start` | 以生产模式启动（后端托管前端） |
 | `npm test` | 单元测试（服务端检索层 11 项 + 前端纯函数 10 项，零依赖） |
-| `npm run ci` | 本地全量 CI：单测 + 食物匹配回归 + 检索基准门禁 + 结构自检（30 项） |
+| `npm run ci` | 本地全量 CI：单测 + 食物匹配回归 + 检索基准门禁 + 结构自检（32 项） |
 | `npm run eval:rag` | 重新生成 `docs/评测报告-检索.md`（四模式 × 三分数据 + 食物别名集） |
 | `npm run verify` | 提交前线上/仓库自检（需联网，检查 GitHub 仓库、线上 demo、文档 22 项） |
 
@@ -528,7 +528,7 @@ node server/scripts/smoke-test.mjs
 | **识图准确率评测** | `node tools/eval-vision.mjs` / `--set reallife` | 公开集 44 道菜（含 21 道中式）+ 4 张非食物图；**真实生活集 62 张自摄**：食材级 P/R/F1（严格/最保守/类别三档）、核心命中率、拒识率、份量、库内命中、延迟（报告：`docs/评测报告-图像识别.md`、`docs/评测报告-真实生活.md`、失败案例：`docs/失败案例复盘.md`） |
 | **检索质量评测** | `node tools/eval-rag.mjs` | 4 种检索模式 × 3 个数据集（dev 27 / val 12 / holdout 15）+ 食物别名集 932 条：Recall@1/3/5、MRR、耗时，以及「关闭查询扩展」的消融对照（报告：`docs/评测报告-检索.md`） |
 | **单元测试** | `npm test` | 服务端检索层 11 个用例（分词 / BM25 / 向量余弦 / RRF / 重排 / 四模式 / 结构化过滤 / 可解释五段）；前端纯函数 10 个用例（日期跨月跨年 / 纯 JS 解压 64KB / 苹果健康 CSV / 图片类型判定） |
-| **本地 CI（推荐）** | `node tools/ci.mjs` | 一条命令 30 项：单测 + 食物匹配回归 + 检索基准门禁（Recall 不许掉到线下）+ 结构自检（README 六要素 / 文档齐备 / 示例配置无真实密钥 / 知识库条数下限）；退出码可直接挂流水线，GitHub Actions 配置见 `.github/workflows/ci.yml` |
+| **本地 CI（推荐）** | `node tools/ci.mjs` | 一条命令 32 项：单测 + 食物匹配回归 + 检索基准门禁（Recall 不许掉到线下）+ 结构自检（README 六要素 / 文档齐备 / 示例配置无真实密钥 / 知识库条数下限）；退出码可直接挂流水线，GitHub Actions 配置见 `.github/workflows/ci.yml` |
 | 真实模型回放 | `node tools/test-vision-replay.mjs` | 拿真实照片重跑「识别 → 库匹配 → 双源校验」并打印每项数据来源 |
 | 界面体检 | `node tools/audit-pages.mjs [--mobile]` | 11 个页面：菜单完整性、标志性文案、移动端横向溢出 |
 | 集成 | 真实服务 + 真实 SQLite + 真实 Agent 流水线 | 全链路数据流转 |
@@ -737,7 +737,7 @@ AI 能力层（RAG / Agent / 校验 / 降级）→ 前端工程与页面 → 图
 | 评测报告 | [`docs/评测报告-图像识别.md`](docs/评测报告-图像识别.md)、[`docs/评测报告-真实生活.md`](docs/评测报告-真实生活.md)、[`docs/评测报告-检索.md`](docs/评测报告-检索.md)（4 模式 × dev/val/holdout，可复跑） |
 | 失败案例复盘 | [`docs/失败案例复盘.md`](docs/失败案例复盘.md)（最差 6 张照片逐张摊开：标注 → 系统输出 → 归因 → 已改 → 仍缺） |
 | 省赛应答包 | [`docs/省赛-评委质疑应答.md`](docs/省赛-评委质疑应答.md)（正面回应校赛「待核」两条 + 3 分钟演示脚本） |
-| 工程质量 | `node tools/ci.mjs`（30 项离线门禁）+ `.github/workflows/ci.yml`（push 即跑），单测 21 项 |
+| 工程质量 | `node tools/ci.mjs`（32 项离线门禁）+ `.github/workflows/ci.yml`（push 即跑），单测 21 项 |
 
 ---
 

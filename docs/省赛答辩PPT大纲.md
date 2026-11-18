@@ -64,7 +64,7 @@
 - 对话里可见：SSE 事件 `meta → rag → delta×N → done`，`rag` 事件带检索分数（现场 `curl -N` 演示）
 - 质量有 golden（**三分数据**）：dev 27 题 **Recall@1 88.9% / @3 100% / MRR 0.9444**；val 12 题 83.3%；**holdout 15 题 40%（照报）**；食物别名集 932 条 96.89%
 - 四模式消融：`bm25` 88.9 / `vector` 85.2 / `rrf` 88.9 / `hybrid` 88.9 → **"混合检索在本语料上没有增量"这句主动讲**
-- 现场能跑：`node tools/eval-rag.mjs`（离线 10 秒）、`node tools/ci.mjs`（30 项门禁全绿）
+- 现场能跑：`node tools/eval-rag.mjs`（离线 10 秒）、`node tools/ci.mjs`（32 项门禁全绿）
 
 ## 第 8 页 · 消融实验：去掉知识库会怎样（最有说服力的一页）
 

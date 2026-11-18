@@ -85,6 +85,19 @@ for (const kw of ['项目介绍', '技术架构', '安装运行', '团队信息'
   record(`README 含「${kw}」`, readme.includes(kw));
 }
 
+/**
+ * 对外文档里的「文件路径 / 脚本 / 章节引用」必须真实存在。
+ * 踩过的坑：文档写着 docs/xxx.md，文件已经改名——评审点开是 404，这类事故人工检查很容易漏。
+ * 外链不在这里查（CI 不依赖外网可用性），需要时跑 node tools/check-doc-links.mjs --online。
+ */
+const { spawnSync: runCheck } = await import('node:child_process');
+for (const doc of ['docs/作品介绍文档.md', 'README.md']) {
+  if (!fs.existsSync(path.join(ROOT, doc))) continue;
+  const r = runCheck(process.execPath, [path.join(ROOT, 'tools', 'check-doc-links.mjs'), '--file', doc], { cwd: ROOT, encoding: 'utf8' });
+  const line = (r.stdout || '').split('\n').find((l) => l.includes('共 ') && l.includes('项')) || '';
+  record(`文档引用体检 ${doc}`, r.status === 0, line.trim());
+}
+
 for (const rel of [
   'docs/智练SmartFit-技术文档.pdf',
   'docs/评测报告-检索.md',
