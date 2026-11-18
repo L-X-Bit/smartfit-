@@ -71,7 +71,54 @@ BG_WARN = 'FFFBEB'
 BG_BOX = 'F0FDFA'
 BG_PRE = '0F172A'
 BG_CODE = 'F1F5F9'
+BG_QUOTE = 'F8FAFC'
+C_QUOTE = RGBColor(0x47, 0x55, 0x69)
 BORDER_GRAY = 'CBD5E1'
+TABLE_FONT = Pt(8.0)
+H1_SIZE, H2_SIZE, H3_SIZE, H4_SIZE = Pt(19), Pt(12.4), Pt(11), Pt(10.2)
+PRE_SIZE = Pt(8)
+CODE_SIZE = Pt(8.6)
+
+
+# ---------------------------------------------------------------- 主题（两套版式）
+PROFILES = {
+    # 技术文档（docs/技术文档.html）：深色代码块 + 品牌绿 #065F46 + 9pt 正文
+    'tech': {},
+    # Markdown 导出稿（docs/*.md 经 export-doc.mjs 生成的 print.html）：
+    # 浅色代码块 + #0F9D58 绿 + 10.5pt 正文 + 1.62 行高，跟它的打印 CSS 保持一致
+    'md': {
+        'BODY_SIZE': Pt(10.5),
+        'LINE_SPACING': 1.42,
+        'IMG_MAX_H': Mm(62),
+        'C_DARK': RGBColor(0x1F, 0x2A, 0x37),
+        'C_H1': RGBColor(0x0F, 0x9D, 0x58),
+        'C_H3': RGBColor(0x1F, 0x2A, 0x37),
+        'C_H4': RGBColor(0x33, 0x41, 0x55),
+        'C_CODE': RGBColor(0xBE, 0x12, 0x3C),
+        'BG_H1_LINE': '0F9D58',
+        'BG_PRE': 'F8FAFC',
+        'C_PRE_FG': RGBColor(0x33, 0x41, 0x55),
+        'PRE_SIZE': Pt(8.5),
+        'CODE_SIZE': Pt(9),
+        'H1_SIZE': Pt(18),
+        'H2_SIZE': Pt(14),
+        'H3_SIZE': Pt(12),
+        'H4_SIZE': Pt(11),
+        'TABLE_FONT': Pt(9),
+        'BG_QUOTE': 'F8FAFC',
+        'C_QUOTE': RGBColor(0x47, 0x55, 0x69),
+    },
+}
+
+
+def apply_profile(name):
+    """按主题覆盖模块级常量（方法在调用时读取全局，所以这里重绑定即生效）"""
+    global BODY_SIZE, LINE_SPACING, IMG_MAX_H, C_DARK, C_H1, C_H3, C_H4, C_CODE
+    global BG_H1_LINE, BG_PRE, C_PRE_FG, PRE_SIZE, CODE_SIZE
+    global H1_SIZE, H2_SIZE, H3_SIZE, H4_SIZE, TABLE_FONT, BG_QUOTE, C_QUOTE
+    for key, val in PROFILES.get(name, {}).items():
+        globals()[key] = val
+
 
 
 # ---------------------------------------------------------------- 低层工具
@@ -188,7 +235,9 @@ def add_page_number_footer(section):
 
 
 # ---------------------------------------------------------------- 内联渲染
-def render_inline(paragraph, node, base_size=BODY_SIZE, base_color=C_DARK, bold=False):
+def render_inline(paragraph, node, base_size=None, base_color=None, bold=False):
+    base_size = base_size or BODY_SIZE
+    base_color = base_color or C_DARK
     """把一段 HTML 的子节点渲染成 Word run（递归处理 b/code/span 等）"""
     tag = node.tag.lower() if isinstance(node.tag, str) else ''
     cls = node.get('class', '') or ''
@@ -199,7 +248,7 @@ def render_inline(paragraph, node, base_size=BODY_SIZE, base_color=C_DARK, bold=
     if tag == 'code':
         if text_src:
             r = paragraph.add_run(text_src)
-            set_run(r, size=Pt(8.6), font=MONO_FONT, color=C_CODE, bold=bold)
+            set_run(r, size=CODE_SIZE, font=MONO_FONT, color=C_CODE, bold=bold)
             r.font.highlight_color = None
         # code 内一般不嵌套，直接返回
         if node.tail:
@@ -286,7 +335,7 @@ class Converter:
             pf.space_before = Pt(0)
             pf.space_after = Pt(10)
             r = p.add_run(text)
-            set_run(r, size=Pt(19), bold=True, color=C_H1)
+            set_run(r, size=H1_SIZE, bold=True, color=C_H1)
             para_border(p, 'bottom', size=20, color=BG_H1_LINE, space=4)
         elif level == 2:
             p.style = self.doc.styles['Heading 2']
@@ -294,20 +343,20 @@ class Converter:
             pf.space_after = Pt(4)
             pf.left_indent = Pt(8)
             r = p.add_run(text)
-            set_run(r, size=Pt(12.4), bold=True, color=C_H1)
+            set_run(r, size=H2_SIZE, bold=True, color=C_H1)
             para_border(p, 'left', size=30, color=BG_H1_LINE, space=6)
         elif level == 3:
             p.style = self.doc.styles['Heading 3']
             pf.space_before = Pt(9)
             pf.space_after = Pt(4)
             r = p.add_run(text)
-            set_run(r, size=Pt(11), bold=True, color=C_H3)
+            set_run(r, size=H3_SIZE, bold=True, color=C_H3)
         else:
             p.style = self.doc.styles['Heading 4']
             pf.space_before = Pt(9)
             pf.space_after = Pt(4)
             r = p.add_run(text)
-            set_run(r, size=Pt(10.2), bold=True, color=C_H4)
+            set_run(r, size=H4_SIZE, bold=True, color=C_H4)
         return p
 
     def para(self, node, align=None, size=BODY_SIZE, color=C_DARK, style=None):
@@ -331,7 +380,7 @@ class Converter:
         lines = code.split('\n')
         for idx, line in enumerate(lines):
             r = p.add_run(line)
-            set_run(r, size=Pt(8), font=MONO_FONT, color=C_PRE_FG)
+            set_run(r, size=PRE_SIZE, font=MONO_FONT, color=C_PRE_FG)
             if idx < len(lines) - 1:
                 r.add_break(WD_BREAK.LINE)
         return p
@@ -377,7 +426,7 @@ class Converter:
                 p.paragraph_format.space_before = Pt(0)
                 p.paragraph_format.space_after = Pt(0)
                 p.paragraph_format.line_spacing = 1.2
-                render_inline(p, cell_html, Pt(8.0))
+                render_inline(p, cell_html, TABLE_FONT)
                 if cell_html.tag.lower() == 'th' or (tr.findall('./th') and cell_html in tr.findall('./th')):
                     cell_shade(cell, BG_TH)
                     for r in p.runs:
@@ -543,6 +592,62 @@ class Converter:
                 p.alignment = WD_ALIGN_PARAGRAPH.CENTER
                 render_inline(p, child, Pt(12))
 
+
+    def _pic_size(self, src):
+        """按限高与正文宽度算图片尺寸（保持比例）"""
+        path = src if os.path.isabs(src) else os.path.join(self.base_dir, src)
+        if not os.path.exists(path):
+            return {}
+        with Image.open(path) as im:
+            w_px, h_px = im.size
+        h = IMG_MAX_H
+        w = int(h * w_px / h_px)
+        if w > CONTENT_W:
+            w = CONTENT_W
+            h = int(w * h_px / w_px)
+        return {'width': w, 'height': h}
+
+    def image_para(self, src, alt=''):
+        """独占一段的图片（Markdown 的 ![](x) 常见形态）"""
+        path = src if os.path.isabs(src) else os.path.join(self.base_dir, src)
+        if not os.path.exists(path):
+            return None
+        p = self.doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(4)
+        p.paragraph_format.space_after = Pt(4)
+        p.add_run().add_picture(path, **self._pic_size(src))
+        if alt:
+            cp = self.doc.add_paragraph()
+            cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            cp.paragraph_format.space_after = Pt(6)
+            r = cp.add_run(alt)
+            set_run(r, size=Pt(8.6), color=C_GRAY)
+        return p
+
+    def blockquote(self, node):
+        """引用块：浅底 + 左侧绿条（对应打印 CSS 的 blockquote）"""
+        texts = []
+        for child in node:
+            if isinstance(child.tag, str) and child.tag.lower() == 'p':
+                texts.append(text_of(child))
+            elif isinstance(child.tag, str):
+                texts.append(text_of(child))
+        body = [t for t in texts if t]
+        if not body and text_of(node):
+            body = [text_of(node)]
+        p = self.doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(4)
+        p.paragraph_format.space_after = Pt(4)
+        p.paragraph_format.left_indent = Pt(6)
+        shade(p._p, BG_QUOTE)
+        para_border(p, 'left', size=18, color=BG_H1_LINE, space=6)
+        for i, t in enumerate(body):
+            r = p.add_run(t)
+            set_run(r, size=Pt(9.6), color=C_QUOTE)
+            if i < len(body) - 1:
+                r.add_break(WD_BREAK.LINE)
+
     def _spacer(self):
         p = self.doc.add_paragraph()
         p.paragraph_format.space_before = Pt(0)
@@ -569,6 +674,11 @@ class Converter:
         if tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
             self.heading(node, int(tag[1]))
         elif tag == 'p':
+            imgs = [c for c in node if isinstance(c.tag, str) and c.tag.lower() == 'img']
+            if imgs and not ''.join(node.itertext()).strip():
+                for im in imgs:
+                    self.image_para(im.get('src', ''), im.get('alt', ''))
+                return
             self.para(node)
         elif tag == 'ul':
             self.list_block(node, ordered=False)
@@ -583,6 +693,8 @@ class Converter:
         elif tag == 'img':
             fake = LH.fromstring(f'<figure>{LH.tostring(node, encoding="unicode")}</figure>')
             self.figure(fake)
+        elif tag == 'blockquote':
+            self.blockquote(node)
         elif tag == 'hr':
             self.doc.add_paragraph()
         elif tag in ('div', 'section', 'article'):
@@ -617,10 +729,16 @@ class Converter:
 
 
 def main():
-    if len(sys.argv) < 3:
-        print('用法: python tools/html2docx.py <input.html> <output.docx>', file=sys.stderr)
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    profile = 'tech'
+    for a in sys.argv[1:]:
+        if a.startswith('--profile='):
+            profile = a.split('=', 1)[1]
+    if len(args) < 2:
+        print('用法: python tools/html2docx.py <input.html> <output.docx> [--profile=tech|md]', file=sys.stderr)
         sys.exit(2)
-    src, out = sys.argv[1], sys.argv[2]
+    apply_profile(profile)
+    src, out = args[0], args[1]
     if not os.path.exists(src):
         print(f'✗ 找不到 {src}', file=sys.stderr)
         sys.exit(1)

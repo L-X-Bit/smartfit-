@@ -84,6 +84,14 @@ const CSS = `
   }
   pre code { background: none; color: #334155; padding: 0; font-size: 8.5pt; line-height: 1.45; }
   a { color: #1d4ed8; text-decoration: none; }
+  /*
+   * 图片：踩过的坑——原来没写 img 规则，截图按 1600px 原始宽度铺开，一张就撑满一页，
+   * 而且撑不下时会整块推到下一页，于是出现"整页只有一张图"甚至"整页空白"。
+   * 这里统一限高 + 居中，让图和上下文一起排，避免空白页。
+   */
+  img { max-width: 100%; max-height: 62mm; display: block; margin: 6px auto; border: 1px solid #d1d5db; border-radius: 4px; }
+  p:has(> img) { text-align: center; break-inside: avoid; margin: 4px 0; }
+  h1, h2, h3, h4 { break-after: avoid; }
 `;
 
 function run(cmd, cmdArgs, opts = {}) {
@@ -135,9 +143,15 @@ if (!DOCX_ONLY) {
   console.log(`✓ PDF：${path.relative(ROOT, PDF)}（${(pdfBuf.length / 1024 / 1024).toFixed(2)} MB，约 ${pageCount} 页）`);
 }
 
-// ---------------------------------------------------------------- 3. Markdown → Word
+// ---------------------------------------------------------------- 3. Word（与 PDF 同一份 HTML 源）
+/**
+ * 为什么不再用 md2docx.py 直接转 Markdown：
+ *   md2docx 只能出"纯文字 + 表格"，**插图会整段丢掉**，于是 Word 版和 PDF 版对不上（PDF 有图、Word 没图）。
+ *   这里改成把已经生成好的 print.html 交给 html2docx.py 转换，PDF 与 Word 用的是同一份 HTML，
+ *   章节层级、表格、提示框、插图天然一致；只有分页位置会因排版引擎不同略有差异。
+ */
 if (!PDF_ONLY) {
-  await run(PYTHON, [path.join(ROOT, 'tools', 'md2docx.py'), MD, DOCX], { env: pyEnv });
+  await run(PYTHON, [path.join(ROOT, 'tools', 'html2docx.py'), HTML, DOCX, '--profile=md'], { env: pyEnv });
   const size = fs.statSync(DOCX).size;
-  console.log(`✓ Word：${path.relative(ROOT, DOCX)}（${(size / 1024).toFixed(0)} KB）`);
+  console.log(`✓ Word：${path.relative(ROOT, DOCX)}（${(size / 1024).toFixed(0)} KB，与 PDF 同源、含插图）`);
 }
