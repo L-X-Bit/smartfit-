@@ -7,19 +7,30 @@
  *   RAG 的做法是：先从本地知识库检索出相关事实，把它塞进提示词，
  *   让模型「基于给定资料回答」，既降低幻觉，又能把引用来源展示给用户（可解释）。
  *
- * 检索算法选型（关键：为什么不用向量库？）：
- *   1. 本项目知识库规模小（动作 ~66 条、指南 ~24 条、食物 ~70 条），
- *      用 BM25 词法检索 + 结构化过滤已能达到很好的召回率，且零依赖、零网络、毫秒级；
- *   2. 中文没有空格，这里用「单字 + 二元组」切分（bigram），这是轻量中文 BM25 的常用做法；
- *   3. 同时叠加「结构化过滤」（目标 / 器械 / 难度 / 肌群）与「标签加权」，
- *      形成 Hybrid Retrieval（词法 + 结构化），比单一路径更稳；
- *   4. 最后用 MMR（最大边界相关性）做去冗余，避免 6 条结果全是深蹲类动作。
- *   5. 若未来知识库上万条，可把 score() 换成 bge/m3e 向量检索，接口保持不变（策略模式）。
+ * 检索算法选型（v2：从「单路 BM25」升级为「双通道 + RRF + 重排」）：
+ *   1. 通道 A｜BM25 词法（本文件）：中文按「单字 + 二元组」切分，擅长精确术语；
+ *   2. 通道 B｜TF-IDF 余弦稀疏向量（hybridRetrieval.js）：擅长「整句语义相近但关键词不重合」；
+ *   3. 融合｜RRF（Reciprocal Rank Fusion, k=60）：只用名次不用分数，避免两路分数量纲不可比；
+ *   4. 重排｜特征重排：二元组覆盖率 + 最长连续短语 + 标题命中 + RRF 名次，压掉「词都对但答非所问」；
+ *   5. 再叠加「结构化过滤」（目标 / 器械 / 难度 / 肌群）与「标签加权」，并用 MMR 去冗余；
+ *   6. 四种模式（bm25 / vector / rrf / hybrid）都可单独消融，`node tools/eval-rag.mjs` 一条命令复算。
+ *
+ *   为什么不用外部 embedding 服务：本模块刻意保持「零依赖、零网络、毫秒级」，
+ *   评委现场断网也能跑；接口按策略模式留了稠密向量通道的扩展位（见 hybridRetrieval.js 注释）。
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { all } from '../db/index.js';
+import {
+  VectorIndex,
+  rankCorpus,
+  rrfFuse,
+  rerank,
+  RETRIEVAL_MODES,
+  resolveMode,
+  RRF_K,
+} from './hybridRetrieval.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KB_DIR = path.resolve(HERE, '../../data/kb');
@@ -183,6 +194,10 @@ let exerciseIndex = null;
 let foodIndex = null;
 let guidelineIndex = null;
 let guidelinesRaw = [];
+/** 通道 B：与上面三个 BM25 索引一一对应的 TF-IDF 余弦向量索引 */
+let exerciseVec = null;
+let foodVec = null;
+let guidelineVec = null;
 
 /** 读取动作库（来自数据库，保证管理后台改动能即时生效） */
 function getExercises() {
@@ -193,43 +208,45 @@ function ensureIndexes() {
   if (exerciseIndex) return;
 
   const exercises = getExercises();
-  exerciseIndex = new BM25Index(
-    exercises.map((e) => ({
+  const exerciseDocs = exercises.map((e) => ({
+    id: e.id,
+    text: `${e.search_text} ${e.cautions || ''}`,
+    title: e.name,
+    meta: {
       id: e.id,
-      text: `${e.search_text} ${e.cautions || ''}`,
-      meta: {
-        id: e.id,
-        name: e.name,
-        category: e.category,
-        muscleGroup: e.muscle_group,
-        equipment: e.equipment,
-        difficulty: e.difficulty,
-        met: e.met,
-        tags: JSON.parse(e.tags || '[]'),
-        description: e.description,
-        cautions: e.cautions,
-      },
-    })),
-  );
+      name: e.name,
+      category: e.category,
+      muscleGroup: e.muscle_group,
+      equipment: e.equipment,
+      difficulty: e.difficulty,
+      met: e.met,
+      tags: JSON.parse(e.tags || '[]'),
+      description: e.description,
+      cautions: e.cautions,
+    },
+  }));
+  exerciseIndex = new BM25Index(exerciseDocs);
+  exerciseVec = new VectorIndex(exerciseDocs, { tokenize });
 
   const foods = all('SELECT * FROM foods');
-  foodIndex = new BM25Index(
-    foods.map((f) => ({
-      id: f.id,
-      text: `${f.search_text} ${f.portion || ''}`,
-      meta: { ...f },
-    })),
-  );
+  const foodDocs = foods.map((f) => ({
+    id: f.id,
+    text: `${f.search_text} ${f.portion || ''}`,
+    title: f.name,
+    meta: { ...f },
+  }));
+  foodIndex = new BM25Index(foodDocs);
+  foodVec = new VectorIndex(foodDocs, { tokenize });
 
   guidelinesRaw = JSON.parse(fs.readFileSync(path.join(KB_DIR, 'guidelines.json'), 'utf8'));
-  guidelineIndex = new BM25Index(
-    guidelinesRaw.map((g) => ({
-      id: g.id,
-      title: g.title,
-      text: `${g.title} ${g.category} ${(g.tags || []).join(' ')} ${g.content}`,
-      meta: g,
-    })),
-  );
+  const guideDocs = guidelinesRaw.map((g) => ({
+    id: g.id,
+    title: g.title,
+    text: `${g.title} ${g.category} ${(g.tags || []).join(' ')} ${g.content}`,
+    meta: g,
+  }));
+  guidelineIndex = new BM25Index(guideDocs);
+  guidelineVec = new VectorIndex(guideDocs, { tokenize });
 }
 
 /** 供 seed/管理接口在知识库变更后刷新索引 */
@@ -237,6 +254,9 @@ export function resetIndexes() {
   exerciseIndex = null;
   foodIndex = null;
   guidelineIndex = null;
+  exerciseVec = null;
+  foodVec = null;
+  guidelineVec = null;
 }
 
 // ---------------------------------------------------------------- MMR 去冗余
@@ -273,72 +293,128 @@ function mmrSelect(candidates, topK, lambda = 0.7) {
 }
 
 // ---------------------------------------------------------------- 对外检索接口
-/**
- * 检索动作（Hybrid：结构化过滤 + BM25 + 标签加权 + MMR 去冗余）
- * @param {object} opts
- * @param {string} opts.query 用户目标/偏好描述
- * @param {string[]} [opts.equipment] 可用器械，如 ['徒手','哑铃']
- * @param {number} [opts.maxDifficulty] 最大难度
- * @param {string[]} [opts.preferGroups] 优先肌群
- * @param {number} [opts.topK]
- */
-export function retrieveExercises({ query = '', equipment = [], maxDifficulty = 3, preferGroups = [], topK = 10 } = {}) {
-  ensureIndexes();
+/** 第一层：结构化过滤（硬约束：难度 / 器械） */
+function exerciseFilter({ equipment = [], maxDifficulty = 3 } = {}) {
   const eqSet = new Set(equipment);
-
-  // 第一层：结构化过滤（硬约束）
-  const filter = (doc) => {
+  return (doc) => {
     const m = doc.meta;
     if (m.difficulty > maxDifficulty) return false;
     if (eqSet.size && !eqSet.has(m.equipment)) return false;
     return true;
   };
+}
 
-  let hits = exerciseIndex.search(query, topK * 3, filter);
+/**
+ * 第二层：标签 / 肌群加权
+ * 注意：这里用的是**归一化后**的相对加分（检索分已缩放到 0~1，榜首先为 1.0），
+ * 因此 +0.07 的量级与旧版 BM25 刻度上的 +0.35 等价，且换成任何一种检索模式都不会被分数刻度冲垮。
+ */
+function exerciseBoost(m, query, preferGroups) {
+  const detail = [];
+  let s = 0;
+  if (preferGroups.includes(m.muscleGroup)) { s += 0.07; detail.push('优先肌群 +0.07'); }
+  for (const tag of m.tags || []) {
+    if (query.includes(tag)) { s += 0.05; detail.push(`标签「${tag}」命中查询 +0.05`); }
+  }
+  if (m.category === '柔韧') { s -= 0.03; detail.push('柔韧类不作主训练 −0.03'); }
+  return { delta: Number(s.toFixed(4)), detail };
+}
 
-  // 若过滤后结果过少，放宽器械限制再补一次（保证方案可执行又不空手）
-  if (hits.length < topK) {
-    const relaxed = exerciseIndex.search(query, topK * 3, (doc) => doc.meta.difficulty <= maxDifficulty);
-    const exist = new Set(hits.map((h) => h.doc.id));
-    hits = hits.concat(relaxed.filter((r) => !exist.has(r.doc.id)));
+/**
+ * 动作检索主干：双通道 → RRF → 特征重排 → 归一化 → 标签加权 → MMR 去冗余
+ * 返回每一阶段的中间结果，既供 retrieveExercises 取值，也供 /api/rag/explain 逐段展示。
+ */
+function rankExercises({ query = '', equipment = [], maxDifficulty = 3, preferGroups = [], topK = 10, mode } = {}) {
+  ensureIndexes();
+  const filter = exerciseFilter({ equipment, maxDifficulty });
+
+  let ranked = rankCorpus({ bm25: exerciseIndex, vector: exerciseVec, query, topK: topK * 3, filter, mode });
+  const strictCount = ranked.hits.length;
+  let relaxedUsed = false;
+  let relaxedRanked = null;
+
+  // 若严格过滤后候选不足，放宽器械限制再补一次（保证方案可执行又不空手）
+  if (strictCount < topK) {
+    relaxedUsed = true;
+    relaxedRanked = rankCorpus({
+      bm25: exerciseIndex,
+      vector: exerciseVec,
+      query,
+      topK: topK * 3,
+      filter: (doc) => doc.meta.difficulty <= maxDifficulty,
+      mode,
+    });
+    const exist = new Set(ranked.hits.map((h) => h.doc.id));
+    ranked = { ...ranked, hits: ranked.hits.concat(relaxedRanked.hits.filter((h) => !exist.has(h.doc.id))) };
   }
 
-  // 第二层：标签 / 肌群加权
-  const boost = (m) => {
-    let s = 0;
-    if (preferGroups.includes(m.muscleGroup)) s += 0.35;
-    for (const tag of m.tags || []) {
-      if (query.includes(tag)) s += 0.25; // 用户描述里直接命中标签
-    }
-    if (m.category === '柔韧') s -= 0.15; // 柔韧类不作为主训练内容
-    return s;
-  };
-  hits = hits.map((h) => ({ ...h, score: h.score + boost(h.doc.meta) })).sort((a, b) => b.score - a.score);
+  // 归一化：榜首 = 1.0，后续按比例。之后的标签加分才有可比量纲（模式无关）
+  const maxScore = ranked.hits[0]?.score || 1;
+  const normalized = ranked.hits.map((h) => ({
+    ...h,
+    rawScore: h.score,
+    score: Number((h.score / maxScore).toFixed(4)),
+  }));
+  const boosted = normalized
+    .map((h) => {
+      const b = exerciseBoost(h.doc.meta, query, preferGroups);
+      return { ...h, boost: b, score: Number((h.score + b.delta).toFixed(4)) };
+    })
+    .sort((a, b) => b.score - a.score);
 
-  // 第三层：MMR 去冗余
-  const picked = mmrSelect(hits.slice(0, topK * 2), topK).map((h) => ({
+  const selected = mmrSelect(boosted.slice(0, topK * 2), topK);
+  return { mode: ranked.mode, ranked, strictCount, relaxedUsed, relaxedRanked, boosted, selected };
+}
+
+/** 检索动作（Hybrid：结构化过滤 + 双通道检索 + RRF + 重排 + 标签加权 + MMR） */
+export function retrieveExercises({ query = '', equipment = [], maxDifficulty = 3, preferGroups = [], topK = 10, mode } = {}) {
+  return rankExercises({ query, equipment, maxDifficulty, preferGroups, topK, mode }).selected.map((h) => ({
     ...h.doc.meta,
     score: h.score,
   }));
-  return picked;
 }
 
-/** 检索训练/营养指南（附打分，便于对话接口把「引用依据的分数」一并回传） */
-export function retrieveGuidelines({ query = '', tags = [], topK = 4 } = {}) {
+/** 检索训练/营养指南（双通道 → RRF → 重排，再叠加标签命中加分） */
+export function retrieveGuidelines({ query = '', tags = [], topK = 4, mode } = {}) {
   ensureIndexes();
-  const hits = guidelineIndex.search(`${query} ${tags.join(' ')}`, topK * 2);
-  // 标签命中加权
-  const boosted = hits.map((h) => {
-    const hitTags = (h.doc.meta.tags || []).filter((t) => tags.includes(t)).length;
-    return { ...h, score: h.score + hitTags * 0.4 };
-  }).sort((a, b) => b.score - a.score);
+  const ranked = rankCorpus({
+    bm25: guidelineIndex,
+    vector: guidelineVec,
+    query: `${query} ${tags.join(' ')}`,
+    topK: topK * 2,
+    mode,
+  });
+  const maxScore = ranked.hits[0]?.score || 1;
+  // 标签命中加分：归一化后 +0.08（等价于旧 BM25 刻度上的 +0.4）
+  const boosted = ranked.hits
+    .map((h) => {
+      const hitTags = (h.doc.meta.tags || []).filter((t) => tags.includes(t)).length;
+      return { ...h, score: Number(((h.score / maxScore) + hitTags * 0.08).toFixed(4)) };
+    })
+    .sort((a, b) => b.score - a.score);
   return boosted.slice(0, topK).map((h) => ({ ...h.doc.meta, score: Number(h.score.toFixed(2)) }));
 }
 
-/** 检索食物（饮食推荐 / 拍照识别后的候选匹配都会用到） */
-export function retrieveFoods({ query = '', topK = 8 } = {}) {
+/**
+ * 检索食物（饮食推荐 / 拍照识别后的候选匹配都会用到）
+ * ---------------------------------------------------------------------------
+ * 返回的每一项同时带两个分数：
+ *   · score        —— 当前检索模式给出的分（hybrid 下是特征重排分，0~1，用于**排序**）
+ *   · lexicalScore —— 词法通道（BM25）的原始分，与模式无关（用于**阈值判断**）
+ * 为什么要分开：`foodVision.matchLibraryFood` 用「分够不够高」来决定"认不认这条食物"，
+ * 阈值是按 BM25 刻度标定的（≥3.5）。如果它读到的 score 随检索模式变刻度，
+ * 换个默认模式就会让阈值悄悄失效、所有食物都匹配不上——这种静默回归比报错更危险。
+ */
+export function retrieveFoods({ query = '', topK = 8, mode } = {}) {
   ensureIndexes();
-  return foodIndex.search(query, topK).map((h) => ({ ...h.doc.meta, score: h.score }));
+  const ranked = rankCorpus({ bm25: foodIndex, vector: foodVec, query, topK, mode });
+  // 词法原始分：只用于阈值，候选池取宽一点保证被融合进来的条目都有词法分可查
+  const lexical = new Map(foodIndex.search(query, Math.max(topK * 4, 24)).map((h) => [h.doc.id, h.score]));
+  return ranked.hits.map((h) => ({
+    ...h.doc.meta,
+    score: Number(h.score.toFixed(4)),
+    lexicalScore: Number((lexical.get(h.doc.id) ?? 0).toFixed(4)),
+  }));
 }
 
 /**
@@ -389,124 +465,176 @@ export function indexStats() {
     exercises: exerciseIndex.stats(),
     foods: foodIndex.stats(),
     guidelines: guidelineIndex.stats(),
+    /** 通道 B（TF-IDF 余弦向量）的体检数据，与上面三个 BM25 索引一一对应 */
+    vectorChannels: {
+      exercises: exerciseVec.stats(),
+      foods: foodVec.stats(),
+      guidelines: guidelineVec.stats(),
+    },
     params: { k1: K1, b: B, tokenizer: '中文单字 + 二元组(bigram)，英文数字整词' },
+    retrieval: {
+      defaultMode: resolveMode(),
+      modes: RETRIEVAL_MODES,
+      modeDoc: {
+        bm25: '仅词法通道（上一版基线，用于消融对照）',
+        vector: '仅 TF-IDF 余弦向量通道',
+        rrf: 'BM25 × 向量 → RRF 名次融合（k=' + RRF_K + '）',
+        hybrid: 'RRF 融合后再做特征重排（覆盖率 / 最长短语 / 标题命中 / RRF 名次）',
+      },
+      switchBy: '环境变量 RAG_MODE=bm25|vector|rrf|hybrid，默认 hybrid；也可在调用时传 mode 参数',
+    },
     kbFiles: ['server/data/kb/exercises.json', 'server/data/kb/foods.json', 'server/data/kb/guidelines.json'],
   };
 }
 
 /**
- * 完整还原一次「动作检索」的全过程：分词 → 结构化过滤 → BM25 打分 → 标签加权 → MMR 去冗余
+ * 完整还原一次「动作检索」的全过程：
+ * 分词 → 结构化过滤 → 双通道打分（BM25 / TF-IDF 余弦）→ RRF 融合 → 特征重排 → 标签加权 → MMR 去冗余
  * 每一阶段都返回中间结果，前端可以逐段展示「AI 到底检索到了什么」。
  */
-export function explainExerciseRetrieval({ query = '', equipment = [], maxDifficulty = 3, preferGroups = [], topK = 10 } = {}) {
-  ensureIndexes();
-  const eqSet = new Set(equipment);
-  const filterFn = (doc) => {
-    const m = doc.meta;
-    if (m.difficulty > maxDifficulty) return false;
-    if (eqSet.size && !eqSet.has(m.equipment)) return false;
-    return true;
-  };
-
-  const strict = exerciseIndex.searchDetailed(query, topK * 3, filterFn);
-  let pool = strict.hits;
-  let relaxedUsed = false;
-  let relaxed = null;
-
-  if (pool.length < topK) {
-    relaxedUsed = true;
-    const r = exerciseIndex.searchDetailed(query, topK * 3, (doc) => doc.meta.difficulty <= maxDifficulty);
-    const exist = new Set(pool.map((h) => h.id));
-    relaxed = r;
-    pool = pool.concat(r.hits.filter((h) => !exist.has(h.id)));
-  }
-
-  const boost = (m) => {
-    const detail = [];
-    let s = 0;
-    if (preferGroups.includes(m.muscleGroup)) { s += 0.35; detail.push('优先肌群 +0.35'); }
-    for (const tag of m.tags || []) {
-      if (query.includes(tag)) { s += 0.25; detail.push(`标签「${tag}」命中查询 +0.25`); }
-    }
-    if (m.category === '柔韧') { s -= 0.15; detail.push('柔韧类不作主训练 −0.15'); }
-    return { delta: Number(s.toFixed(4)), detail };
-  };
-
-  const boosted = pool.map((h) => {
-    const b = boost(h.doc.meta);
-    return { ...h, bm25: h.score, score: Number((h.score + b.delta).toFixed(4)), boost: b };
-  }).sort((a, b) => b.score - a.score);
-
-  const selected = mmrSelect(boosted.slice(0, topK * 2), topK);
-  const selectedIds = new Set(selected.map((h) => h.id));
+export function explainExerciseRetrieval({ query = '', equipment = [], maxDifficulty = 3, preferGroups = [], topK = 10, mode } = {}) {
+  const r = rankExercises({ query, equipment, maxDifficulty, preferGroups, topK, mode });
+  const strictDetail = exerciseIndex.searchDetailed(query, topK * 3, exerciseFilter({ equipment, maxDifficulty }));
+  const selectedIds = new Set(r.selected.map((h) => h.doc.id));
+  const topBm25 = r.ranked.channels.bm25Hits || [];
+  const topVec = r.ranked.channels.vectorHits || [];
 
   return {
     kind: 'exercise',
     query,
-    stage1_tokens: strict.queryTokens,
+    retrievalMode: r.mode,
+    stage1_tokens: strictDetail.queryTokens,
     stage2_filter: {
       rule: `难度 ≤ ${maxDifficulty}${equipment.length ? `，器械 ∈ {${equipment.join('、')}}` : '，器械不限'}`,
-      keptCandidates: strict.hits.length,
-      droppedByFilter: strict.filteredOut.length,
-      droppedExamples: strict.filteredOut.slice(0, 5).map((d) => ({ title: d.title, score: d.score, reason: d.reason })),
-      relaxedUsed,
-      relaxedNote: relaxedUsed ? '严格过滤后候选不足，已放宽器械限制补检索（保证方案可执行）' : null,
+      keptCandidates: r.strictCount,
+      droppedByFilter: strictDetail.filteredOut.length,
+      droppedExamples: strictDetail.filteredOut.slice(0, 5).map((d) => ({ title: d.title, score: d.score, reason: d.reason })),
+      relaxedUsed: r.relaxedUsed,
+      relaxedNote: r.relaxedUsed ? '严格过滤后候选不足，已放宽器械限制补检索（保证方案可执行）' : null,
+    },
+    stage2b_channels: {
+      note: '两路各自独立打分，分数量纲不同（BM25 无上界 / 余弦 0~1），因此下一步只用名次融合',
+      bm25Top: topBm25.slice(0, 5).map((h, i) => ({ rank: i + 1, id: h.doc.id, name: h.doc.meta?.name, score: h.score })),
+      vectorTop: topVec.slice(0, 5).map((h, i) => ({ rank: i + 1, id: h.doc.id, name: h.doc.meta?.name, score: h.score })),
+    },
+    stage2c_rrf: {
+      note: `RRF(k=${RRF_K}) 只用名次融合：score = Σ 1/(k + rank)，对单路异常高分不敏感`,
+      fusedCount: r.ranked.channels.fusedCount ?? r.ranked.hits.length,
+      top: r.boosted.slice(0, topK * 3).map((h) => ({
+        id: h.doc.id,
+        title: h.doc.meta?.name,
+        ranks: h.ranks,
+        channelScores: h.channelScores,
+      })),
     },
     stage3_bm25: {
-      candidates: boosted.slice(0, topK * 3).map((h) => ({
-        id: h.id,
-        title: h.title,
-        bm25: h.bm25,
+      candidates: r.boosted.slice(0, topK * 3).map((h) => ({
+        id: h.doc.id,
+        title: h.doc.meta?.name,
+        retrievalScore: h.rawScore ?? h.score,
         finalScore: h.score,
         boost: h.boost,
-        matchedTermCount: h.matchedTermCount,
-        topTerms: h.terms,
-        selected: selectedIds.has(h.id),
+        features: h.features || null,
+        selected: selectedIds.has(h.doc.id),
       })),
+      note: 'retrievalScore 是所选检索模式给出的原始分（hybrid 模式下即特征重排分）；finalScore 再叠加标签 / 肌群加权',
     },
     stage4_mmr: {
       note: 'MMR(λ=0.7) 在相关性与多样性之间取平衡，避免结果全是同类动作',
-      order: selected.map((h, i) => ({ rank: i + 1, id: h.id, title: h.title, score: h.score })),
+      order: r.selected.map((h, i) => ({ rank: i + 1, id: h.doc.id, title: h.doc.meta?.name, score: h.score })),
     },
-    final: selected.map((h) => ({ ...h.doc.meta, score: h.score })),
+    final: r.selected.map((h) => ({ ...h.doc.meta, score: h.score })),
   };
 }
 
-/** 完整还原一次「指南检索」：BM25 + 标签加权 */
-export function explainGuidelineRetrieval({ query = '', tags = [], topK = 4 } = {}) {
+/** 完整还原一次「指南检索」：双通道 → RRF → 特征重排 → 标签加权 */
+export function explainGuidelineRetrieval({ query = '', tags = [], topK = 4, mode } = {}) {
   ensureIndexes();
-  const search = guidelineIndex.searchDetailed(`${query} ${tags.join(' ')}`, topK * 2);
-  const boosted = search.hits.map((h) => {
-    const hitTags = (h.doc.meta.tags || []).filter((t) => tags.includes(t));
-    const delta = Number((hitTags.length * 0.4).toFixed(2));
-    return { ...h, score: Number((h.score + delta).toFixed(4)), boost: { delta, detail: hitTags.length ? [`标签「${hitTags.join('、')}」+${delta}`] : [] } };
-  }).sort((a, b) => b.score - a.score);
+  const q = `${query} ${tags.join(' ')}`;
+  const ranked = rankCorpus({ bm25: guidelineIndex, vector: guidelineVec, query: q, topK: topK * 2, mode });
+  const strictDetail = guidelineIndex.searchDetailed(q, topK * 2);
+  const maxScore = ranked.hits[0]?.score || 1;
+  const boosted = ranked.hits
+    .map((h) => {
+      const hitTags = (h.doc.meta.tags || []).filter((t) => tags.includes(t));
+      const delta = Number((hitTags.length * 0.08).toFixed(4));
+      return {
+        ...h,
+        bm25: h.score / maxScore,
+        score: Number(((h.score / maxScore) + delta).toFixed(4)),
+        boost: { delta, detail: hitTags.length ? [`标签「${hitTags.join('、')}」+${delta}`] : [] },
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+
+  const bm25Top = ranked.channels.bm25Hits || [];
+  const vectorTop = ranked.channels.vectorHits || [];
+  // 逐词贡献只在 searchDetailed 里算，这里补一份 id → terms 的映射，让候选行也能展示"为什么得分"
+  const detailWide = guidelineIndex.searchDetailed(q, topK * 8);
+  const termsById = new Map(detailWide.hits.map((h) => [h.id, h.terms]));
 
   return {
     kind: 'guide',
     query,
-    stage1_tokens: search.queryTokens,
+    retrievalMode: ranked.mode,
+    stage1_tokens: strictDetail.queryTokens,
     stage2_bm25: {
-      matchedDocs: search.matchedDocs,
-      candidates: boosted.map((h) => ({ id: h.id, title: h.title, bm25: h.score - h.boost.delta, finalScore: h.score, boost: h.boost, topTerms: h.terms })),
+      matchedDocs: strictDetail.matchedDocs,
+      candidates: bm25Top.slice(0, topK * 3).map((h, i) => ({
+        rank: i + 1,
+        id: h.doc.id,
+        title: h.doc.meta?.title,
+        bm25: h.score,
+        topTerms: termsById.get(h.doc.id) || [],
+      })),
+    },
+    stage2b_vector: {
+      note: '通道 B：TF-IDF 余弦（稀疏单位向量点积），与 BM25 互补',
+      candidates: vectorTop.slice(0, topK * 3).map((h, i) => ({
+        rank: i + 1,
+        id: h.doc.id,
+        title: h.doc.meta?.title,
+        cosine: h.score,
+        topTerms: h.terms,
+      })),
+    },
+    stage2c_rrf_rerank: {
+      note: `RRF(k=${RRF_K}) 融合两路名次，再用覆盖率 / 最长短语 / 标题命中做特征重排`,
+      mode: ranked.mode,
+      candidates: boosted.map((h) => ({
+        id: h.doc.id,
+        title: h.doc.meta?.title,
+        ranks: h.ranks || null,
+        retrievalScore: Number(h.bm25.toFixed(4)),
+        features: h.features || null,
+        boost: h.boost,
+        finalScore: h.score,
+      })),
     },
     final: boosted.slice(0, topK).map((h) => h.doc.meta),
   };
 }
 
-/** 完整还原一次「食物检索」：纯 BM25（拍照识别的候选匹配也走这里） */
-export function explainFoodRetrieval({ query = '', topK = 8 } = {}) {
+/** 完整还原一次「食物检索」：双通道 → RRF → 特征重排（拍照识别的候选匹配也走这里） */
+export function explainFoodRetrieval({ query = '', topK = 8, mode } = {}) {
   ensureIndexes();
-  const search = foodIndex.searchDetailed(query, topK);
+  const ranked = rankCorpus({ bm25: foodIndex, vector: foodVec, query, topK, mode });
+  const strictDetail = foodIndex.searchDetailed(query, topK);
+  const bm25Top = ranked.channels.bm25Hits || [];
+  const vectorTop = ranked.channels.vectorHits || [];
   return {
     kind: 'food',
     query,
-    stage1_tokens: search.queryTokens,
+    retrievalMode: ranked.mode,
+    stage1_tokens: strictDetail.queryTokens,
     stage2_bm25: {
-      matchedDocs: search.matchedDocs,
-      candidates: search.hits.map((h) => ({ id: h.id, title: h.doc.meta.name, bm25: h.score, topTerms: h.terms })),
+      matchedDocs: strictDetail.matchedDocs,
+      candidates: bm25Top.slice(0, topK).map((h, i) => ({ rank: i + 1, id: h.doc.id, title: h.doc.meta?.name, bm25: h.score, topTerms: h.terms })),
     },
-    final: search.hits.map((h) => ({ ...h.doc.meta, score: h.score })),
+    stage2b_vector: {
+      candidates: vectorTop.slice(0, topK).map((h, i) => ({ rank: i + 1, id: h.doc.id, title: h.doc.meta?.name, cosine: h.score })),
+    },
+    final: ranked.hits.map((h) => ({ ...h.doc.meta, score: h.score })),
   };
 }
 

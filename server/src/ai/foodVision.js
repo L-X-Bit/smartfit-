@@ -286,14 +286,18 @@ export function matchLibraryFood(name, foods) {
 
   // ② BM25 兜底（严格模式：高分 + 有意义的二元组重叠 + 字符重叠率达标）
   // 三道门槛缺一不可，避免「迷你碗仔面」被「风味酸奶」这种只沾口味词的名字骗过去。
+  // 注意：阈值判断用 lexicalScore（BM25 原始分，与检索模式无关）。
+  // 曾经的坑：直接用 score，而 score 会随默认检索模式换刻度（hybrid 是 0~1 的特征重排分），
+  // 导致阈值 3.5 永远不满足、食物库兜底匹配整体失效——而且页面照常能用，极难发现。
   const hits = retrieveFoods({ query: raw, topK: 3 });
   for (const h of hits) {
-    if ((h.score || 0) < 3.5) continue;
+    const lexical = h.lexicalScore ?? h.score ?? 0;
+    if (lexical < 3.5) continue;
     const shared = sharedBigram(raw, h.name);
     if (!shared) continue;
     // 字符重叠率：短名字里至少要有一半的字对得上（"牛肉块/瘦牛肉"=0.5 通过，"碗仔面/酸奶"=0 拒绝）
     if (charOverlap(raw, h.name) < 0.4) continue;
-    return { food: h, how: 'bm25', score: Number(h.score.toFixed(2)), shared };
+    return { food: h, how: 'bm25', score: Number(lexical.toFixed(2)), shared };
   }
   return null;
 }

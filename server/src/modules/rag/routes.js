@@ -3,14 +3,14 @@
  * ---------------------------------------------------------------------------
  * 这一组接口存在的唯一目的：把「知识库检索」从一句宣称变成可复算的证据。
  *
- *  GET  /api/rag/stats    索引体检：文档数 / 词表大小 / 平均文档长度 / 高频词 DF 与 BM25 参数
- *  POST /api/rag/explain  还原一次检索的全过程（分词 → 过滤 → BM25 逐词打分 → 加权 → MMR）
- *  GET  /api/rag/bench    跑人工标注基准集，返回 Recall@1/3/5 与 MRR（含关闭查询扩展的对照）
+ *  GET  /api/rag/stats    索引体检：文档数 / 词表大小 / 两路通道（BM25 + TF-IDF 向量）/ 四模式说明
+ *  POST /api/rag/explain  还原一次检索的全过程（分词 → 过滤 → 两路打分 → RRF 融合 → 特征重排 → MMR）
+ *  GET  /api/rag/bench    跑全套基准：4 模式 × dev/val/holdout + 食物别名集（含关闭查询扩展的对照）
  *  POST /api/rag/ablation 同一问题的「有 RAG / 无 RAG」双答案对照（真实调用大模型，限流）
  *
  * 为什么这些接口要放在线上、给前端用：
- *   评审在自己电脑上点「检索实验室」就能看到分数、命中词、引用原文，
- *   不需要相信任何 PPT 上的数字。
+ *   评审不需要相信任何 PPT 上的数字——用 curl 打一发，或者打开离线复算脚本
+ *   `node tools/eval-rag.mjs`，就能看到同一批题、同样的分数、逐词的打分依据。
  */
 import { Router } from 'express';
 import { asyncHandler, ok } from '../../utils/response.js';
@@ -64,6 +64,8 @@ router.post('/explain', asyncHandler(async (req, res) => {
   const query = String(req.body?.query || '').slice(0, 300);
   const topK = Math.min(Math.max(Number(req.body?.topK) || 5, 1), 12);
   const expand = req.body?.expand !== false;
+  /** 可选：临时指定检索模式做对照（bm25 / vector / rrf / hybrid），不传走默认 */
+  const mode = ['bm25', 'vector', 'rrf', 'hybrid'].includes(String(req.body?.mode || '')) ? String(req.body.mode) : undefined;
 
   if (!query.trim()) {
     return res.status(400).json({ code: 400, message: '请先输入要检索的问题', data: null });
@@ -81,11 +83,12 @@ router.post('/explain', asyncHandler(async (req, res) => {
       maxDifficulty: Number(req.body?.maxDifficulty) || 3,
       preferGroups: Array.isArray(req.body?.preferGroups) ? req.body.preferGroups : [],
       topK,
+      mode,
     });
   } else if (kind === 'guide') {
-    result = explainGuidelineRetrieval({ query: effectiveQuery, tags: [], topK });
+    result = explainGuidelineRetrieval({ query: effectiveQuery, tags: [], topK, mode });
   } else if (kind === 'food') {
-    result = explainFoodRetrieval({ query: effectiveQuery, topK });
+    result = explainFoodRetrieval({ query: effectiveQuery, topK, mode });
   } else {
     result = explainCoachRetrieval({ question: query, expandedQuery: effectiveQuery, topK });
   }
@@ -106,11 +109,17 @@ router.post('/explain', asyncHandler(async (req, res) => {
   });
 }));
 
-/** 基准评测（默认返回开 / 关查询扩展的对照） */
+/**
+ * 基准评测
+ *  GET /api/rag/bench                  → 全套：4 种模式 × dev/val/holdout + 食物别名集
+ *  GET /api/rag/bench?ablation=0       → 只跑一种模式（?mode=bm25&expand=0 可指定）
+ *  GET /api/rag/bench?set=holdout      → 只跑某一个数据集（dev / val / holdout）
+ */
 router.get('/bench', asyncHandler(async (req, res) => {
   const withAblation = req.query.ablation !== '0';
   if (withAblation) return ok(res, runRagBenchWithAblation());
-  return ok(res, runRagBench({ useExpansion: req.query.expand !== '0' }));
+  const mode = ['bm25', 'vector', 'rrf', 'hybrid'].includes(String(req.query.mode || '')) ? String(req.query.mode) : undefined;
+  return ok(res, runRagBench({ useExpansion: req.query.expand !== '0', mode }));
 }));
 
 /**
