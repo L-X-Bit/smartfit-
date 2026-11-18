@@ -1,0 +1,43 @@
+# 持续集成：push / PR 即跑离线全量检查
+# ============================================================================
+# 为什么这么设计（省赛「工程质量」这一栏）：
+#   1. 只用 Node 官方镜像 + npm ci，不装数据库、不连外网 —— 任何一次失败都是代码问题，
+#      不是"网络不好"这种没法归因的噪声；
+#   2. 不跑需要 API Key 的用例（识图 / 对话），那些走人工验收清单（docs/省赛-评委质疑应答.md）；
+#   3. 门禁阈值写在 tools/ci.mjs 里，和本地 `node tools/ci.mjs` 完全一致 ——
+#      本地过、CI 过，不存在"只在我机器上能跑"。
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  offline-check:
+    name: 离线全量检查（单测 + 基准门禁 + 结构自检）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 初始化数据库（node:sqlite，无需外部服务）
+        run: npm run init:db
+
+      - name: 本地 CI（等价于 node tools/ci.mjs）
+        run: node tools/ci.mjs
+
+      - name: 重新生成检索评测报告并检查是否有未提交的漂移
+        run: |
+          node tools/eval-rag.mjs
+          if [ -n "$(git status --porcelain docs/评测报告-检索.md)" ]; then
+            echo "::warning title=评测报告已漂移::docs/评测报告-检索.md 与本仓库不一致（检索逻辑改了但报告没更新）"
+          fi
