@@ -55,3 +55,10 @@ tools/.health-sync-state.json
 docs/*.print.html
 # 评测运行日志（结果 JSON 与标注保留，日志不入库）
 eval/**/*.log
+
+# ---------- 提交上传包（由 node tools/prepare-submission-package.mjs 生成） ----------
+# 里面是给网盘上传的二进制副本（含 15MB 源码 zip），源码本身在仓库里，不要把包再提交一遍
+提交物/
+# 桌面遗留的本地压缩包
+docs.zip
+
