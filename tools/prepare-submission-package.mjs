@@ -1,22 +1,40 @@
 /**
- * 一键生成「网盘上传包」（对应提交表单第 5 项：完整作品文件链接）
+ * 一键生成「省赛网盘上传包」（对应提交表单第 5 项：完整作品文件链接）
  * ===========================================================================
  * 用法：
- *   node tools/prepare-submission-package.mjs            # 生成到 提交物/
- *   node tools/prepare-submission-package.mjs --no-zip   # 只整理文档，不重新打源码包
+ *   node tools/prepare-submission-package.mjs              # 全量：转 PDF + 整理目录 + 打源码包
+ *   node tools/prepare-submission-package.mjs --no-pdf     # 跳过 Markdown → PDF（快，复用已有 PDF）
+ *   node tools/prepare-submission-package.mjs --no-zip     # 跳过源码包
  *
- * 产出（整个 提交物/ 目录直接拖进网盘即可）：
- *   提交物/
- *   ├── 0-上传说明与表单填写稿.md     ← 网盘链接怎么填、提取码怎么设、上传后怎么自查
- *   ├── 1-作品介绍文档.pdf            ← 表单第 6 项要上传的文档（含界面截图）
- *   ├── 1-作品介绍文档.docx           ← 同内容的可编辑版本（无插图，便于改稿）
- *   ├── 2-智练SmartFit-技术文档.pdf   ← 29 页技术文档
- *   └── 3-智练SmartFit-源码.zip       ← 源码包（已剔除依赖/数据库/上传件/评测大图）
+ * 产出结构（整个 提交物/ 目录拖进网盘即可，评审按序号一路看下去）：
  *
- * 为什么要有这个脚本：
- *   手工打包最容易犯三个错——① 把 node_modules（几百 MB）打进去；② 把 server/.env（含真实
- *   API Key）或 SQLite 数据库、用户上传的照片一起打进去；③ 漏掉评测标注文件导致别人无法复算。
- *   这里用「白名单 + 黑名单」双保险，并在结束时打印体积与关键文件清单，提交前一眼可核。
+ *   提交物/传智杯-智护三角-智练SmartFit/
+ *   ├── 0-目录与说明.pdf / .md        ← 一页说清每个文件是什么、怎么看、怎么复算
+ *   ├── 1-作品文档/
+ *   │   ├── 作品介绍文档.pdf（16 页，含界面截图）
+ *   │   ├── 作品介绍文档.docx（可编辑）
+ *   │   └── 智练SmartFit-技术文档.pdf（29 页，八章）
+ *   ├── 2-作品源码/
+ *   │   ├── 智练SmartFit-源码.zip（可直接 npm install 跑起来）
+ *   │   └── 源码运行与复算说明.md
+ *   ├── 3-评测证据/            ← 本作品最能打的部分：全部可复算
+ *   │   ├── 评测报告-检索.pdf / .md
+ *   │   ├── 评测报告-图像识别.pdf / .md
+ *   │   ├── 评测报告-真实生活.pdf / .md
+ *   │   ├── 失败案例复盘.pdf / .md
+ *   │   └── CI-门禁结果.txt（真实运行的 30 项输出）
+ *   ├── 4-答辩与演示材料/
+ *   │   ├── 省赛-评委质疑应答.pdf / .md
+ *   │   ├── 省赛答辩PPT大纲.pdf / .md
+ *   │   ├── 演示动线.md
+ *   │   └── 演示视频讲解稿.md
+ *   ├── 5-界面截图/（桌面端 + 手机端，全部为本项目真实运行截图）
+ *   └── 6-在线演示与仓库地址.txt（含 demo 账号、唤醒说明）
+ *
+ * 为什么要有这个脚本（手工打包的三个常见事故）：
+ *   ① 把 node_modules（几百 MB）打进去；② 把 server/.env（真实 API Key）、SQLite 数据库、
+ *   用户上传照片一起打进去；③ 漏掉评测标注文件导致评审无法复算。
+ *   这里用「白名单 + 黑名单」双保险，结束打印体积与结构，提交前一眼可核。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,10 +43,18 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const OUT = path.join(ROOT, '提交物');
+const PKG_NAME = '传智杯-智护三角-智练SmartFit';
+const OUT_ROOT = path.join(ROOT, '提交物');
+const OUT = path.join(OUT_ROOT, PKG_NAME);
+const NO_PDF = process.argv.includes('--no-pdf');
 const NO_ZIP = process.argv.includes('--no-zip');
 
-/** 打源码包时**整体纳入**的顶层路径（白名单：宁可少打，不可多打） */
+const rel = (p) => path.relative(ROOT, p).replace(/\\/g, '/');
+const mb = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
+const log = (m) => console.log(m);
+const dir = (p) => fs.mkdirSync(p, { recursive: true });
+
+/** 打源码包时整体纳入的顶层路径（白名单：宁可少打，不可多打） */
 const INCLUDE = [
   'server/src',
   'server/data/kb',
@@ -61,33 +87,41 @@ const INCLUDE = [
 ];
 
 /** 即使在白名单目录内也要剔除的东西（黑名单） */
-const EXCLUDE_DIRS = new Set(['node_modules', '.git', 'uploads', '__pycache__', '提交物', '.submission-staging']);
+const EXCLUDE_DIRS = new Set(['node_modules', '.git', 'uploads', '__pycache__', '提交物', 'dist']);
 const EXCLUDE_FILE_RE = [
-  /\.db(-shm|-wal)?$/i, // SQLite 数据库（含用户数据）
-  /^\.env$/, // 真实密钥
-  /\.print\.html$/i, // 中间排版稿
-  /^tmp-/, // 临时文件
-  /^docs\.zip$/i, // 游离压缩包
+  /\.db(-shm|-wal)?$/i,
+  /^\.env$/,
+  /\.print\.html$/i,
+  // 成品 PDF / docx 已在「1-作品文档」「3-评测证据」里单独给出，源码包只留文档源文件（.md / .html），
+  // 避免同一份 PDF 在网盘包内出现两份（评审会疑惑哪份是最终版）
+  /\.pdf$/i,
+  /\.docx$/i,
+  /^tmp-/,
+  /^docs\.zip$/i,
   /\.log$/i,
 ];
 
-const rel = (p) => path.relative(ROOT, p).replace(/\\/g, '/');
-const log = (m) => console.log(m);
-
-/** 递归复制（带黑名单过滤），返回复制了多少文件、多少字节 */
-function copyFiltered(src, dest, acc = { files: 0, bytes: 0, skipped: [] }) {
+/**
+ * 递归复制（带黑名单过滤），返回复制了多少文件、多少字节
+ * @param {Set<string>} [skipPaths] 需要跳过的相对路径（相对仓库根），用于只针对源码包做排除
+ */
+function copyFiltered(src, dest, acc = { files: 0, bytes: 0, skipped: [] }, skipPaths = null) {
   if (!fs.existsSync(src)) {
     acc.skipped.push(`${rel(src)}（不存在）`);
     return acc;
   }
   const st = fs.statSync(src);
+  if (skipPaths && skipPaths.has(rel(src))) {
+    acc.skipped.push(`${rel(src)}/（按规则跳过）`);
+    return acc;
+  }
   if (st.isDirectory()) {
     if (EXCLUDE_DIRS.has(path.basename(src))) {
       acc.skipped.push(`${rel(src)}/`);
       return acc;
     }
-    fs.mkdirSync(dest, { recursive: true });
-    for (const entry of fs.readdirSync(src)) copyFiltered(path.join(src, entry), path.join(dest, entry), acc);
+    dir(dest);
+    for (const entry of fs.readdirSync(src)) copyFiltered(path.join(src, entry), path.join(dest, entry), acc, skipPaths);
     return acc;
   }
   const name = path.basename(src);
@@ -95,138 +129,315 @@ function copyFiltered(src, dest, acc = { files: 0, bytes: 0, skipped: [] }) {
     acc.skipped.push(rel(src));
     return acc;
   }
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  dir(path.dirname(dest));
   fs.copyFileSync(src, dest);
   acc.files += 1;
   acc.bytes += st.size;
   return acc;
 }
 
-const mb = (n) => `${(n / 1024 / 1024).toFixed(2)} MB`;
+/** 复制单文件并打印 */
+function put(from, toDir, rename, quiet = false) {
+  const src = path.join(ROOT, from);
+  if (!fs.existsSync(src)) {
+    log(`  ✗ 缺少 ${from}`);
+    return false;
+  }
+  dir(toDir);
+  const dest = path.join(toDir, rename || path.basename(from));
+  fs.copyFileSync(src, dest);
+  if (!quiet) log(`  ✓ ${rel(dest)}　${mb(fs.statSync(dest).size)}`);
+  return true;
+}
 
-// ---------------------------------------------------------------- 0. 前置检查
-log('\n================ 生成提交包 ================\n');
+// ================================================================ 0. 清空 + 建目录
+log('\n================ 生成省赛提交包 ================\n');
+fs.rmSync(OUT_ROOT, { recursive: true, force: true });
+for (const sub of ['1-作品文档', '2-作品源码', '3-评测证据', '4-答辩与演示材料', '5-界面截图']) dir(path.join(OUT, sub));
 
-const need = [
-  ['docs/作品介绍文档.pdf', '表单第 6 项要上传的文档'],
-  ['docs/作品介绍文档.docx', '可编辑版'],
-  ['docs/智练SmartFit-技术文档.pdf', '技术文档'],
+// ================================================================ 1. Markdown → PDF
+/** 需要转成 PDF 的 Markdown（评审多数不会打开 .md，PDF 才算"作品文档"） */
+const MD_TO_PDF = [
+  'docs/评测报告-检索.md',
+  'docs/评测报告-图像识别.md',
+  'docs/评测报告-真实生活.md',
+  'docs/失败案例复盘.md',
+  'docs/省赛-评委质疑应答.md',
+  'docs/省赛答辩PPT大纲.md',
 ];
-let missing = 0;
-for (const [file, why] of need) {
-  const ok = fs.existsSync(path.join(ROOT, file));
-  log(`${ok ? '✓' : '✗'} ${file}　（${why}）`);
-  if (!ok) missing += 1;
-}
-if (missing) {
-  console.error('\n✗ 缺少上面标记 ✗ 的文件。作品介绍文档请先导出：');
-  console.error('    node tools/export-doc.mjs docs/作品介绍文档.md');
-  process.exit(1);
-}
 
-fs.mkdirSync(OUT, { recursive: true });
-
-// ---------------------------------------------------------------- 1. 复制文档
-const docs = [
-  ['docs/作品介绍文档.pdf', '1-作品介绍文档.pdf'],
-  ['docs/作品介绍文档.docx', '1-作品介绍文档.docx'],
-  ['docs/智练SmartFit-技术文档.pdf', '2-智练SmartFit-技术文档.pdf'],
-];
-for (const [from, to] of docs) {
-  fs.copyFileSync(path.join(ROOT, from), path.join(OUT, to));
-  log(`✓ 提交物/${to}　${mb(fs.statSync(path.join(OUT, to)).size)}`);
+if (!NO_PDF) {
+  log('— 把评测 / 答辩类 Markdown 转成 PDF（Edge 无头打印）—');
+  for (const md of MD_TO_PDF) {
+    const pdf = md.replace(/\.md$/, '.pdf');
+    const abs = path.join(ROOT, md);
+    if (!fs.existsSync(abs)) {
+      log(`  ✗ 缺少 ${md}`);
+      continue;
+    }
+    // 内容没改就不重复转，省 6 次 Edge 启动时间
+    const pdfAbs = path.join(ROOT, pdf);
+    if (fs.existsSync(pdfAbs) && fs.statSync(pdfAbs).mtimeMs > fs.statSync(abs).mtimeMs) {
+      log(`  = ${pdf}（已是最新，跳过）`);
+      continue;
+    }
+    log(`  … 转换 ${md}`);
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'export-doc.mjs'), md, '--pdf-only'], { stdio: 'inherit' });
+    if (r.status !== 0) log(`  ✗ ${md} 转换失败（继续，稍后可手动跑 export-doc.mjs）`);
+  }
+  log('');
 }
 
-// ---------------------------------------------------------------- 2. 打源码包
+// ================================================================ 2. 1-作品文档
+log('— 1-作品文档 —');
+const docDir = path.join(OUT, '1-作品文档');
+put('docs/作品介绍文档.pdf', docDir);
+put('docs/作品介绍文档.docx', docDir);
+put('docs/智练SmartFit-技术文档.pdf', docDir);
+
+// ================================================================ 3. 2-作品源码
+log('\n— 2-作品源码 —');
+const srcDir = path.join(OUT, '2-作品源码');
 if (!NO_ZIP) {
   const staging = path.join(os.tmpdir(), `smartfit-submission-${Date.now()}`);
-  fs.mkdirSync(staging, { recursive: true });
-  log('\n— 收集源码（白名单）—');
+  dir(staging);
   const acc = { files: 0, bytes: 0, skipped: [] };
-  for (const item of INCLUDE) copyFiltered(path.join(ROOT, item), path.join(staging, item), acc);
-  log(`  已收集 ${acc.files} 个文件，${mb(acc.bytes)}`);
-  if (acc.skipped.length) {
-    log(`  已剔除 ${acc.skipped.length} 项（依赖 / 数据库 / 上传件 / 中间产物），样例：`);
-    for (const s of acc.skipped.slice(0, 6)) log(`    - ${s}`);
-    if (acc.skipped.length > 6) log(`    …共 ${acc.skipped.length} 项`);
-  }
+  // 截图已在「5-界面截图」单独给出，源码包里不重复带（8 MB），避免同一批图片出现两次
+  const SKIP = new Set(['docs/screenshots']);
+  for (const item of INCLUDE) copyFiltered(path.join(ROOT, item), path.join(staging, item), acc, SKIP);
+  log(`  收集 ${acc.files} 个文件，${mb(acc.bytes)}（剔除 ${acc.skipped.length} 项：依赖 / 数据库 / 密钥 / 上传件 / 中间产物）`);
 
-  // 用系统自带 bsdtar 打包（-a 按扩展名自动选 zip），比手工 Compress-Archive 稳且快
-  const zipPath = path.join(OUT, '3-智练SmartFit-源码.zip');
+  const zipPath = path.join(srcDir, '智练SmartFit-源码.zip');
+  dir(srcDir);
   fs.rmSync(zipPath, { force: true });
   const r = spawnSync('tar', ['-a', '-c', '-f', zipPath, '-C', staging, '.'], { stdio: 'inherit' });
   fs.rmSync(staging, { recursive: true, force: true });
   if (r.status !== 0 || !fs.existsSync(zipPath)) {
-    console.error('✗ 打包失败（tar 退出码 ' + r.status + '）');
+    log('  ✗ 源码打包失败');
     process.exit(1);
   }
-  log(`✓ 提交物/3-智练SmartFit-源码.zip　${mb(fs.statSync(zipPath).size)}`);
+  log(`  ✓ 2-作品源码/智练SmartFit-源码.zip　${mb(fs.statSync(zipPath).size)}`);
+} else {
+  log('  （--no-zip：跳过）');
 }
 
-// ---------------------------------------------------------------- 3. 上传说明
-const guide = `# 提交物上传说明（表单第 5 / 6 / 7 项）
+const runGuide = `# 源码运行与复算说明
 
-> 这个目录里的东西就是**表单第 5 项**要上传到网盘的「完整作品文件」。
-> 打包时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+> 源码包：\`智练SmartFit-源码.zip\`（解压后根目录即仓库根目录）
+> 在线仓库：https://github.com/L-X-Bit/smartfit- （公开可访问，完整提交历史）
 
-## 一、目录内容
+## 一、三分钟跑起来
 
-| 文件 | 用途 | 对应表单 |
+\`\`\`bash
+npm install        # npm workspaces，一次装完前后端
+npm run init:db    # 建表 + 导入本地知识库 + 生成演示数据（幂等，可重复执行）
+npm run dev        # 后端 :3000 + 前端 :5173 同时启动
+\`\`\`
+
+打开 http://localhost:3000 ，用演示账号 **demo / 123456** 登录。
+
+- 环境要求：Node.js ≥ 22.5（自带 \`node:sqlite\`，**不需要装 MySQL / Redis**）；
+- 不需要任何 API Key：未配置 \`AI_API_KEY\` 时自动降级到本地规则引擎与检索式问答，界面会标注「离线知识库模式」；
+- 想要真实大模型：复制 \`.env.example\` 为 \`server/.env\`，填 \`AI_API_KEY\` 与 \`AI_VISION_MODEL\` 即可。
+
+## 二、全部数字怎么复算（离线，不需要 Key）
+
+| 命令 | 复算什么 | 输出 |
 | --- | --- | --- |
-| \`1-作品介绍文档.pdf\` | 含 7 项要求 + 9 张界面截图，**上传这个** | 第 6 项 |
-| \`1-作品介绍文档.docx\` | 同内容可编辑版（无插图），要改稿时用 | 备用 |
-| \`2-智练SmartFit-技术文档.pdf\` | 29 页技术文档（八章，含评测与可信度验证） | 第 5 项作品文档 |
-| \`3-智练SmartFit-源码.zip\` | 源码包（已剔除 node_modules / 数据库 / 上传件 / 评测大图） | 第 5 项作品源码 |
+| \`node tools/ci.mjs\` | **30 项门禁**：21 个单测 + 食物名匹配回归 25 例 + 检索基准阈值 + 结构自检 | 控制台（退出码可直接挂流水线） |
+| \`node tools/eval-rag.mjs\` | 检索评测：4 种模式 × dev/val/holdout + 食物别名集 932 条 | \`docs/评测报告-检索.md\` |
+| \`node tools/test-food-match.mjs\` | 食物名匹配 25 个用例（含"必须拒绝"的负例） | 控制台 |
+| \`node tools/eval-vision.mjs --set reallife\` | 图像识别真实集 62 张（**需要 API Key 与本地服务**） | \`docs/评测报告-真实生活.md\` |
 
-## 二、上传步骤（网盘）
-
-1. 把**这 4 个文件整体拖进**一个新建文件夹，文件夹命名：\`传智杯-智护三角-智练SmartFit\`；
-2. 上传到百度网盘 / 夸克 / 阿里云盘任选其一；
-3. **分享设置**：有效期选「永久有效」（或至少 2026-12-31 之后），生成**提取码**；
-4. 复制分享链接 + 提取码，按下图格式填到表单第 5 项：
-
-\`\`\`
-链接：https://pan.baidu.com/s/1XXXXXXXXXXXX
-提取码：abcd
-\`\`\`
-
-> 注意：第 5 项是**作品文件**（文档 + 源码），第 7 项是**视频地址**——
-> 视频要求「必须上传到 B 站/抖音等可公开访问的视频平台，不要给网盘链接」。
-
-## 三、上传后自查（30 秒）
-
-- [ ] 用**无痕窗口 / 手机 4G** 打开分享链接，能看到 4 个文件（不是需要登录）；
-- [ ] 提取码能正常提取，PDF 能直接在网页预览；
-- [ ] \`3-智练SmartFit-源码.zip\` 下载后能正常解压，解压后根目录有 \`README.md\`、\`package.json\`、\`server/\`、\`web/\`；
-- [ ] 解开 zip 后的目录里**没有** \`.env\`（真实密钥）、**没有** \`smartfit.db\`（用户数据）、**没有** \`node_modules\`；
-- [ ] 源码包能跑：\`npm install && npm run init:db && npm run dev\` → 打开 http://localhost:3000。
-
-## 四、源码包里刻意剔除的内容（说明，避免评审误解）
+## 三、包里刻意剔除的内容（说明，避免误解）
 
 | 剔除项 | 原因 |
 | --- | --- |
-| \`node_modules/\` | 依赖目录，几百 MB，\`npm install\` 即可重建 |
-| \`.git/\` | 体积大；完整提交历史在 GitHub 仓库里可看 |
-| \`server/.env\` | 含真实 AI API Key，**绝不外传**；模板见 \`.env.example\` |
-| \`server/data/*.db\` | 运行时 SQLite 数据库（含演示账号数据），\`npm run init:db\` 自动生成 |
+| \`node_modules/\` | 依赖目录，\`npm install\` 可重建 |
+| \`.git/\` | 体积大；完整提交历史在 GitHub 仓库可看 |
+| \`server/.env\` | 含真实 AI Key，**绝不外传**；模板见 \`.env.example\` |
+| \`server/data/*.db\` | 运行时 SQLite（含演示数据），\`npm run init:db\` 自动生成 |
 | \`server/uploads/\` | 用户上传的图片（隐私） |
-| \`eval/vision/images/\` | 62 张自摄真实照片 + 44 道公开菜品照片，约 40 MB；标注文件 \`labels*.json\` **已保留**，照片如需可另行说明 |
-| \`docs/*.print.html\` | 排版中间产物，可用 \`node tools/export-doc.mjs\` 一键重建 |
-
-## 五、仓库地址（评审也可直接 clone）
-
-\`\`\`
-https://github.com/L-X-Bit/smartfit-
-\`\`\`
+| \`eval/vision/images/\` | 62 张自摄照片 + 44 道公开菜品照片，约 40 MB；**标注文件已保留**，可复算除"重新调模型"以外的全部指标 |
 `;
+fs.writeFileSync(path.join(srcDir, '源码运行与复算说明.md'), runGuide, 'utf8');
+log('  ✓ 2-作品源码/源码运行与复算说明.md');
 
-fs.writeFileSync(path.join(OUT, '0-上传说明与表单填写稿.md'), guide, 'utf8');
-log(`✓ 提交物/0-上传说明与表单填写稿.md`);
+// ================================================================ 4. 3-评测证据
+log('\n— 3-评测证据 —');
+const eviDir = path.join(OUT, '3-评测证据');
+const evidence = [
+  ['docs/评测报告-检索.pdf', '评测报告-检索.pdf'],
+  ['docs/评测报告-检索.md', '评测报告-检索.md'],
+  ['docs/评测报告-图像识别.pdf', '评测报告-图像识别.pdf'],
+  ['docs/评测报告-图像识别.md', '评测报告-图像识别.md'],
+  ['docs/评测报告-真实生活.pdf', '评测报告-真实生活.pdf'],
+  ['docs/评测报告-真实生活.md', '评测报告-真实生活.md'],
+  ['docs/失败案例复盘.pdf', '失败案例复盘.pdf'],
+  ['docs/失败案例复盘.md', '失败案例复盘.md'],
+];
+for (const [from, to] of evidence) put(from, eviDir, to);
 
-// ---------------------------------------------------------------- 4. 汇总
-let total = 0;
-for (const f of fs.readdirSync(OUT)) total += fs.statSync(path.join(OUT, f)).size;
-log(`\n================ 完成 ================`);
-log(`目录：${rel(OUT)}/　共 ${fs.readdirSync(OUT).length} 个文件，合计 ${mb(total)}`);
-log('下一步：把 提交物/ 整个目录上传到网盘 → 复制分享链接与提取码 → 填表单第 5 项；');
-log('        第 6 项上传 提交物/1-作品介绍文档.pdf；第 7 项填视频平台链接。\n');
+// 真实跑一次 CI，把 30 项输出留成证据（评审能看到"门禁是真的在跑"）
+if (!NO_PDF) {
+  log('  … 运行 node tools/ci.mjs 并把输出存档为证据');
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'ci.mjs')], { cwd: ROOT, encoding: 'utf8' });
+  const out = `${r.stdout || ''}${r.stderr || ''}`;
+  const header = `# CI 门禁运行结果（真实输出存档）\n\n> 运行时间：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}\n> 命令：\`node tools/ci.mjs\`　退出码：${r.status}\n> 说明：本文件是脚本真实输出，未做任何编辑；评审可自己重跑同一命令。\n\n\`\`\`\n`;
+  fs.writeFileSync(path.join(eviDir, 'CI-门禁结果.txt'), `${header}${out}\n\`\`\`\n`, 'utf8');
+  log(`  ✓ 3-评测证据/CI-门禁结果.txt　（退出码 ${r.status}）`);
+}
+
+// ================================================================ 5. 4-答辩与演示材料
+log('\n— 4-答辩与演示材料 —');
+const pptDir = path.join(OUT, '4-答辩与演示材料');
+put('docs/省赛-评委质疑应答.pdf', pptDir);
+put('docs/省赛-评委质疑应答.md', pptDir, undefined, true);
+put('docs/省赛答辩PPT大纲.pdf', pptDir);
+put('docs/省赛答辩PPT大纲.md', pptDir, undefined, true);
+put('docs/演示动线.md', pptDir);
+put('docs/演示视频讲解稿.md', pptDir);
+
+// ================================================================ 6. 5-界面截图
+log('\n— 5-界面截图 —');
+const shotDir = path.join(OUT, '5-界面截图');
+const shots = copyFiltered(path.join(ROOT, 'docs/screenshots'), shotDir, { files: 0, bytes: 0, skipped: [] });
+log(`  ✓ 5-界面截图/　${shots.files} 张，${mb(shots.bytes)}（桌面端 + 手机端真实运行截图）`);
+
+// ================================================================ 7. 0-目录与说明
+log('\n— 0-目录与说明 —');
+const README = `# 传智杯省赛 · 参赛作品文件包 · 目录与说明
+
+> **作品名称**：智练 SmartFit —— AI 驱动的个人健康 / 运动管理平台
+> **团队名称**：智护三角　**队长**：蔡鑫琪
+> **赛道**：2026 第九届传智杯全国大学生数智创新与 AI 应用大赛 · AI WEB 网页开发挑战赛
+> **打包时间**：${new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}
+> **在线演示**：https://smartfit-qsyh.onrender.com （演示账号 demo / 123456）
+> **代码仓库**：https://github.com/L-X-Bit/smartfit- （公开可访问）
+
+---
+
+## 一、包里有什么（按序号看即可）
+
+| 目录 | 内容 | 建议阅读方式 |
+| --- | --- | --- |
+| **0-目录与说明** | 本文件 | 先看这一页 |
+| **1-作品文档** | 作品介绍文档（16 页，含 9 张界面截图）+ 技术文档（29 页，八章）+ 可编辑 docx | **评审先看这两份** |
+| **2-作品源码** | 完整源码 zip（解压即可 \`npm install && npm run init:db && npm run dev\`）+ 运行与复算说明 | 想看实现细节时解压 |
+| **3-评测证据** | 检索评测 / 图像识别评测 / 真实生活评测 / 失败案例复盘 四份报告（PDF+MD）+ **CI 门禁真实输出存档** | 想验证"数字是真是假"时看 |
+| **4-答辩与演示材料** | 省赛评委质疑应答（逐条回应校赛意见）+ 答辩 PPT 大纲（12 页）+ 演示动线 + 视频讲解稿 | 答辩与录屏用 |
+| **5-界面截图** | 桌面端 16 张 + 手机端 18 张，全部为本项目**真实运行**截图 | 快速看产品形态 |
+| **6-在线演示与仓库地址** | 演示地址、demo 账号、唤醒说明、仓库地址 | 直接点开体验 |
+
+## 二、30 秒了解这个作品
+
+**它不是"套了大模型的健康打卡 App"，而是把 AI 的不确定性摊开、逐层加护栏、并把每一层护栏都做成可复算数字的系统。**
+
+| 维度 | 关键数字 | 出处 |
+| --- | --- | --- |
+| 功能完成度 | 11 个页面、40+ 接口、单进程同源部署、**零外部数据库依赖** | 技术文档第三章 |
+| 图像识别（团队自摄 62 张真实一餐） | 核心主食材命中 **87.6%**、类别 F1 **75.3%**、库内命中 **84.1%** | 评测报告-真实生活 |
+| 图像识别（公开集 44 道菜） | 核心命中 55.3%、类别 F1 46.8%、**非食物拒识 100%（4/4）** | 评测报告-图像识别 |
+| 知识库检索（RAG） | dev Recall@1 **88.9%** / @3 **100%**；val 83.3%；**holdout 40%（照报）**；食物别名集 932 条 **96.89%** | 评测报告-检索 |
+| 工程质量 | 单测 21 项 + 食物匹配回归 25 例 + **CI 门禁 30 项**（push 即跑） | CI-门禁结果.txt |
+| 诚实性 | 最差 6 张照片逐张复盘、公开 Δ=0 与 holdout 40% 两栏不利结果 | 失败案例复盘 |
+
+## 三、怎么验证我们没说假话（三条命令，离线可跑）
+
+\`\`\`bash
+node tools/ci.mjs          # 30 项门禁全绿（单测 + 回归 + 基准阈值 + 结构自检）
+node tools/eval-rag.mjs    # 检索评测：4 模式 × dev/val/holdout + 食物别名集
+node tools/eval-vision.mjs --set reallife   # 图像识别评测（需 API Key）
+\`\`\`
+
+在线也能验：\`GET /api/rag/bench\`（同一套基准）、\`POST /api/rag/explain\`（一次检索的逐词打分全过程）、
+\`POST /api/rag/ablation\`（同一问题「给/不给知识库」两份答案对照）。
+
+## 四、包里刻意没有的东西
+
+| 没有 | 原因 |
+| --- | --- |
+| \`server/.env\`（真实 AI Key） | 密钥不外传，模板见源码包内 \`.env.example\` |
+| \`node_modules/\`、\`.git/\` | 依赖可重建、历史在 GitHub |
+| 数据库 \`*.db\` 与用户上传图片 | 含用户数据，\`npm run init:db\` 自动生成演示数据 |
+| 演示视频原文件 | 视频按要求上传至公开视频平台，链接见提交表单第 7 项 |
+| \`eval/vision/images/\` 照片 | 约 40 MB；**标注文件已保留在源码包内**，可复算除"重新调模型"以外的全部指标 |
+
+---
+
+**一句话总结：技术底子够硬、证据链完整、并且愿意把不利的数字一起交出来。**
+`;
+fs.writeFileSync(path.join(OUT, '0-目录与说明.md'), README, 'utf8');
+// 把目录说明也转成 PDF（评审更愿意点 PDF）
+if (!NO_PDF) {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'export-doc.mjs'), path.join(OUT, '0-目录与说明.md'), '--pdf-only'], { stdio: 'inherit' });
+  if (r.status === 0 && fs.existsSync(path.join(OUT, '0-目录与说明.pdf'))) {
+    log(`  ✓ 0-目录与说明.pdf　${mb(fs.statSync(path.join(OUT, '0-目录与说明.pdf')).size)}`);
+  } else {
+    log('  ! 目录说明转 PDF 失败，保留 .md 版本（仍可读）');
+  }
+}
+fs.rmSync(path.join(OUT, '0-目录与说明.print.html'), { force: true });
+log('  ✓ 0-目录与说明.md');
+
+// ================================================================ 8. 6-在线演示与仓库
+const addr = `传智杯省赛参赛作品 · 访问地址
+==================================================
+
+作品：智练 SmartFit —— AI 驱动的个人健康 / 运动管理平台
+团队：智护三角（队长 蔡鑫琪）
+
+【在线演示】（推荐，PC 与手机均可打开）
+https://smartfit-qsyh.onrender.com
+  演示账号：demo
+  演示密码：123456
+  ⚠️ 部署在免费实例上：15 分钟无访问会休眠，首次打开需等 30~60 秒属正常唤醒，不是打不开。
+     评审期间如遇加载慢，请再等 20 秒或刷新一次。
+
+【代码仓库】（公开可访问，含完整提交历史）
+https://github.com/L-X-Bit/smartfit-
+
+【本包内的文档入口】
+  1-作品文档/作品介绍文档.pdf        ← 7 项要求 + 界面截图，先看这份
+  1-作品文档/智练SmartFit-技术文档.pdf ← 29 页八章，含 AI 技术方案与评测章节
+  3-评测证据/                       ← 四份可复算的评测报告 + CI 门禁真实输出
+  4-答辩与演示材料/                  ← 评委质疑应答 + 答辩大纲 + 演示动线
+
+【本地运行】（不需要任何密钥）
+  解压 2-作品源码/智练SmartFit-源码.zip
+  npm install && npm run init:db && npm run dev
+  打开 http://localhost:3000
+
+【演示视频】
+  按要求上传至公开视频平台（B 站 / 抖音），链接见提交表单第 7 项。
+`;
+fs.writeFileSync(path.join(OUT, '6-在线演示与仓库地址.txt'), addr, 'utf8');
+log('\n  ✓ 6-在线演示与仓库地址.txt');
+
+// ================================================================ 9. 汇总
+const walk = (d, acc = { files: 0, bytes: 0 }) => {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p, acc);
+    else {
+      acc.files += 1;
+      acc.bytes += fs.statSync(p).size;
+    }
+  }
+  return acc;
+};
+const total = walk(OUT);
+log('\n================ 完成 ================');
+log(`目录：${rel(OUT)}/`);
+log(`共 ${total.files} 个文件，合计 ${mb(total.bytes)}`);
+log('\n结构：');
+for (const e of fs.readdirSync(OUT, { withFileTypes: true })) {
+  if (e.isDirectory()) {
+    const s = walk(path.join(OUT, e.name));
+    log(`  ${e.name}/　${s.files} 个文件，${mb(s.bytes)}`);
+  } else {
+    log(`  ${e.name}　${mb(fs.statSync(path.join(OUT, e.name)).size)}`);
+  }
+}
+log('\n下一步：把「提交物」里的这个文件夹整个拖进网盘 → 分享设为永久有效 + 提取码 → 填表单第 5 项；');
+log('        第 6 项上传 1-作品文档/作品介绍文档.pdf；第 7 项填视频平台链接。\n');
