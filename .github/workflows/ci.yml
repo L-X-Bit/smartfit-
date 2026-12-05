@@ -42,6 +42,11 @@ jobs:
           node tools/ci.mjs 2>&1 | tee ci-output.txt
           STATUS=${PIPESTATUS[0]}
           if [ "$STATUS" -ne 0 ]; then
+            # 额外用 ::error:: 注解把失败项挂到 Checks 上：
+            # 这样不用点开日志、甚至不用登录，通过 /commits/{sha}/check-runs 的
+            # annotations 接口就能直接读到「到底哪几项红了」。
+            FAILS=$(awk '/^✗|^  ✗/{printf "%s%%0A", $0}' ci-output.txt | head -c 1200)
+            echo "::error title=本地 CI 失败项::${FAILS}"
             {
               echo "## ❌ 本地 CI 未通过（exit $STATUS）"
               echo ""
