@@ -19,7 +19,10 @@
     "ci": "node tools/ci.mjs",
     "eval:rag": "node tools/eval-rag.mjs",
     "eval:vision": "node tools/eval-vision.mjs",
-    "verify": "node tools/verify-submission.mjs"
+    "verify": "node tools/verify-submission.mjs",
+    "mcp": "node tools/mcp-server.mjs",
+    "mcp:list": "node tools/mcp-server.mjs --list",
+    "mcp:test": "node tools/mcp-server.mjs --selftest"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

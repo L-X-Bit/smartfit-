@@ -49,6 +49,16 @@
             <div class="bubble" :class="{ typing: m.streaming }">
               <!-- 用 v-html 渲染简单 Markdown（后端输出含 **加粗** 与换行） -->
               <div class="bubble-text" v-html="renderMarkdown(m.content)"></div>
+              <!--
+                Function Calling 期间的空窗提示。
+                工具调用要先让模型决定调哪个、再真的查库，这段会有 1~2 秒没有正文；
+                如果只显示光标闪烁，用户会以为卡住了。这里明确说"正在查你的真实数据"，
+                并且工具一返回就会在下方「Agent 思考过程」里冒出新的一行。
+              -->
+              <div v-if="m.streaming && !m.content" class="bubble-wait">
+                <span class="bw-dot" /><span class="bw-dot" /><span class="bw-dot" />
+                <span>{{ (m.thinking?.tools?.length ? '正在分析查询结果' : '正在思考并查询你的真实数据') }}…</span>
+              </div>
             </div>
 
             <!-- RAG 引用 -->
@@ -109,15 +119,50 @@
                     </div>
                   </div>
                 </div>
+                <!--
+                  Function Calling：模型自主发起的工具调用
+                  -----------------------------------------------------------------
+                  这一步是国赛二轮评估里官方单列 4% 的「MCP / 工具集成」。
+                  与上面两步的区别很关键：① ② 是**代码按固定顺序**跑的检索；
+                  这一步是**模型自己决定**「要不要查、查哪个、参数填什么」——
+                  我们只提供工具（ai/tools.js），是否调用由模型判断。
+                  每条都带工具名、真实参数、一句结论与耗时，评委可当场核对你库里那条数据。
+                -->
                 <div class="th-step">
                   <span class="th-idx">3</span>
+                  <div>
+                    <div class="th-label">
+                      工具调用（Function Calling）
+                      <span v-if="m.thinking.tools?.length" class="th-badge">{{ m.thinking.tools.length }} 次</span>
+                    </div>
+                    <template v-if="m.thinking.tools?.length">
+                      <div v-for="(t, ti) in m.thinking.tools" :key="ti" class="tool-row" :class="{ bad: !t.ok }">
+                        <code class="tool-name">{{ t.name }}</code>
+                        <span class="tool-args">({{ argText(t.args) }})</span>
+                        <span class="tool-arrow">→</span>
+                        <span class="tool-sum">{{ t.ok ? t.summary : `失败：${t.error}` }}</span>
+                        <span class="tool-ms">{{ t.ms }}ms</span>
+                      </div>
+                    </template>
+                    <template v-else-if="m.thinking.toolError">
+                      <div class="th-val th-muted">本轮未调用工具（{{ m.thinking.toolError }}），改用知识库与数据快照回答</div>
+                    </template>
+                    <template v-else>
+                      <div class="th-val th-muted">
+                        本轮模型判断无需查询外部数据，直接用知识库与数据快照回答
+                      </div>
+                    </template>
+                  </div>
+                </div>
+                <div class="th-step">
+                  <span class="th-idx">4</span>
                   <div>
                     <div class="th-label">个性化数据注入</div>
                     <div class="th-val">{{ m.thinking.snapshotLines || 0 }} 行用户快照（身体 / 目标 / 近 7 天打卡 / 今日饮食 / 当前计划）</div>
                   </div>
                 </div>
                 <div class="th-step">
-                  <span class="th-idx">4</span>
+                  <span class="th-idx">5</span>
                   <div>
                     <div class="th-label">生成与兜底</div>
                     <div class="th-val">
@@ -236,21 +281,43 @@ function toggleThinking(i) {
   thinkingOpen.value = next;
 }
 
-/** 有检索诊断或生成诊断才显示「思考过程」按钮 */
+/** 有检索诊断、工具调用或生成诊断才显示「思考过程」按钮 */
 function hasThinking(m) {
   const t = m.thinking || {};
-  return Boolean(t.expandedQuery || (t.guides || []).length || (t.exercises || []).length || t.contextChars || m.latencyMs || m.provider === 'fallback');
+  return Boolean(
+    t.expandedQuery ||
+      (t.guides || []).length ||
+      (t.exercises || []).length ||
+      (t.tools || []).length ||
+      t.contextChars ||
+      m.latencyMs ||
+      m.provider === 'fallback',
+  );
 }
 
-/** 折叠状态下的一句话摘要：让评委不点开也能看到「这轮检索了几条」 */
+/** 折叠状态下的一句话摘要：让评委不点开也能看到「这轮检索了几条、调了几个工具」 */
 function thinkingBrief(m) {
   const t = m.thinking || {};
   const parts = [];
   if (t.guides?.length) parts.push(`命中 ${t.guides.length} 条指南`);
   if (t.exercises?.length) parts.push(`${t.exercises.length} 个动作`);
+  if (t.tools?.length) parts.push(`工具调用 ${t.tools.length} 次`);
   if (m.provider === 'fallback') parts.push('本地兜底');
   else if (m.latencyMs) parts.push(`${(m.latencyMs / 1000).toFixed(1)}s`);
   return parts.join(' · ') || '展开查看';
+}
+
+/** 工具参数的一行式渲染：`{name:'鸡胸肉'}` → `name: "鸡胸肉"`，太长就截断 */
+function argText(args) {
+  if (!args || typeof args !== 'object') return '';
+  const parts = Object.entries(args)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => {
+      const val = typeof v === 'string' ? `"${v}"` : String(v);
+      return `${k}: ${val.length > 24 ? `${val.slice(0, 24)}…` : val}`;
+    });
+  const text = parts.join(', ');
+  return text.length > 60 ? `${text.slice(0, 60)}…` : text;
 }
 
 /**
@@ -315,8 +382,8 @@ async function ask(preset) {
     provider: 'llm',
     question: q,
     latencyMs: 0,
-    // Agent 思考过程的数据载体：由 SSE 的 rag 事件（检索诊断）与 done 事件（生成诊断）填充
-    thinking: { expandedQuery: '', appliedRules: [], guides: [], exercises: [], contextChars: 0, snapshotLines: 0 },
+    // Agent 思考过程的数据载体：由 SSE 的 rag / tool / done 事件填充
+    thinking: { expandedQuery: '', appliedRules: [], guides: [], exercises: [], contextChars: 0, snapshotLines: 0, tools: [], toolError: null },
   };
   // 快照行数在页面加载时就知道（就是右侧面板那段注入给模型的文本）
   assistant.thinking.snapshotLines = snapshotText.value ? snapshotText.value.split('\n').filter(Boolean).length : 0;
@@ -344,6 +411,15 @@ async function ask(preset) {
         assistant.content += text;
         scrollToBottom();
       },
+      /**
+       * 工具调用实时流：每查完一个工具就追加一条，用户能边等边看到
+       * 「正在查食物库 → 鸡胸肉 165 kcal/100g」这类证据，而不是干等空白。
+       */
+      onTool: (call) => {
+        assistant.thinking.tools = [...(assistant.thinking.tools || []), call];
+        if (!thinkingOpen.value.size) toggleThinking(messages.value.indexOf(assistant));
+        scrollToBottom();
+      },
       onDone: (info) => {
         assistant.streaming = false;
         assistant.refs = info.refs || [];
@@ -353,7 +429,13 @@ async function ask(preset) {
         if (info.retrieval) {
           assistant.thinking = { ...assistant.thinking, ...info.retrieval };
         }
-        // 首条回答生成后自动展开一次思考过程，让评委不用点就能看到 Agent 的检索证据
+        // 工具调用以 done 的完整列表为准（含失败项与跳数），并保留 toolError 用于说明「本轮未调用」
+        if (Array.isArray(info.tools) && info.tools.length) {
+          assistant.thinking.tools = info.tools;
+        }
+        assistant.thinking.toolHops = info.toolHops || 0;
+        assistant.thinking.toolError = info.toolError || null;
+        // 首条回答生成后自动展开一次思考过程，让评委不用点就能看到 Agent 的检索与工具证据
         if (!thinkingOpen.value.size) toggleThinking(messages.value.indexOf(assistant));
         scrollToBottom();
       },
@@ -576,6 +658,42 @@ onMounted(async () => {
   color: var(--brand);
   animation: blink 1s step-end infinite;
 }
+/* Function Calling 空窗提示：三个呼吸点 + 一句"正在查数据" */
+.bubble-wait {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.bubble-wait span:last-child {
+  margin-left: 5px;
+}
+.bw-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #10b981;
+  animation: bw-bounce 1.1s ease-in-out infinite;
+}
+.bw-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.bw-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes bw-bounce {
+  0%,
+  80%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
 .bubble-text :deep(.quote) {
   display: block;
   padding: 6px 10px;
@@ -705,6 +823,75 @@ onMounted(async () => {
   margin-left: 4px;
   color: #0f9d71;
   font-weight: 700;
+}
+.th-muted {
+  color: var(--text-3);
+}
+
+/* ---------------- Function Calling：工具调用记录 ---------------- */
+.th-badge {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #047857;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  vertical-align: 1px;
+}
+.tool-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid #d1fae5;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.tool-row.bad {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+.tool-name {
+  font-family: 'Consolas', 'Menlo', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #047857;
+  background: #ecfdf5;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.tool-row.bad .tool-name {
+  color: #b91c1c;
+  background: #fee2e2;
+}
+.tool-args {
+  font-family: 'Consolas', 'Menlo', monospace;
+  font-size: 10px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+.tool-arrow {
+  color: #10b981;
+  font-weight: 700;
+}
+.tool-sum {
+  color: #334155;
+  font-weight: 600;
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+.tool-ms {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: var(--text-3);
+  flex: none;
 }
 
 /* ---------------- 医疗免责声明（高风险回答） ---------------- */

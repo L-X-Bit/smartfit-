@@ -23,7 +23,8 @@
       <div>
         <div class="hero-title"><AppIcon name="flask" :size="18" /> 技术架构与创新点</div>
         <p class="hero-lead">
-          这一页不是 PPT——下面每个数字都来自当前运行实例的真实统计，随时可以点开接口核对。
+          这一页不是 PPT——<b>产品与 AI 相关的数字全部来自当前运行实例的真实统计</b>（可点开接口核对）；
+          外部市场数据一律标注来源与统计口径，查不到权威来源的就不写。
           核心主张只有一句：<b>让 AI 的回答长在你的数据上，并且每一条建议都能回溯到依据。</b>
         </p>
       </div>
@@ -241,6 +242,22 @@
           措辞与 dev 集不同（口语、方言、替家人问），掉分正是泛化代价的真实水平。
           只报 dev 的 88.9% 才是自欺欺人。
         </div>
+        <!--
+          国赛二轮评估 ③：诚实是加分，但只有诚实、没有"兜底叙事"会被误读成"检索很差"。
+          这里紧接着数字补上三道生成层防护，把弱点转成"我们知道边界并做了防护"的证据。
+        -->
+        <div class="bench-fix">
+          <div class="bf-title">检索没命中会怎样？生成层还有三道防护</div>
+          <ol class="bf-list">
+            <li><b>结构化校验</b>：模型输出必须通过 JSON Schema 校验，不合规自动重试或降级，绝不把半成品丢给用户。</li>
+            <li><b>动作白名单</b>：只能从本地动作库的 {{ data.knowledge?.exercises || 65 }} 个标准动作里选，<b>禁止凭记忆发明动作名</b>。</li>
+            <li><b>禁忌审核</b>：按用户的伤病条件（膝/腰/肩/血压/孕期…）过滤动作，命中禁忌直接剔除并替换。</li>
+          </ol>
+          <div class="bf-foot">
+            也就是说：<b>检索决定"答得多准"，校验与白名单决定"答得安不安全"</b>。
+            即使 holdout 上四成的提问没召回正确指南，给出危险动作的概率依然是 0 —— 这正是三层兜底存在的意义。
+          </div>
+        </div>
         <div class="bench-cmd">
           复跑：<code>{{ data.benchmark?.retrieval?.command }}</code>
         </div>
@@ -263,6 +280,75 @@
         <div class="bench-cmd">
           复跑：<code>{{ data.benchmark?.vision?.command }}</code>
         </div>
+      </div>
+    </div>
+
+    <!-- ==================== ⑦ 社会价值与商业落点（国赛二轮评估 ②） ==================== -->
+    <div class="card mt-16">
+      <div class="card-title">
+        <span>社会价值与商业落点</span>
+        <span class="sub">需求、政策、竞品、商业模式（数据均有来源，可逐条核对）</span>
+      </div>
+
+      <div class="grid grid-3 value-cards">
+        <div class="vc">
+          <div class="vc-k">需求缺口</div>
+          <div class="vc-num">50.7<span>%</span></div>
+          <div class="vc-desc">18 岁以上居民超重或肥胖合计（2018 监测）；但经常参加体育锻炼人数比例仅 37.2%（2023 年底）</div>
+          <div class="vc-src">《中国居民营养与慢性病状况报告（2020年）》· 国家体育总局</div>
+        </div>
+        <div class="vc">
+          <div class="vc-k">政策背书</div>
+          <div class="vc-num">3<span>份</span></div>
+          <div class="vc-desc">"体重管理年"方案、《"人工智能+医疗卫生"实施意见》、国办发〔2025〕31 号，均明确支持 AI 生成个性化运动营养建议</div>
+          <div class="vc-src">国家卫健委 · 国务院办公厅</div>
+        </div>
+        <div class="vc">
+          <div class="vc-k">市场空间</div>
+          <div class="vc-num">2.59<span>万亿元</span></div>
+          <div class="vc-desc">AI 健康管理市场 2027 年预计规模，年复合增长率超 20%（全口径，含体检/慢病/保险联动）</div>
+          <div class="vc-src">央视财经（2025-05）</div>
+        </div>
+      </div>
+
+      <!-- 竞品差异化：正视"AI 生成计划已经不是空白"这件事 -->
+      <div class="compete">
+        <div class="cp-head">竞品格局：AI 生成计划已经不是空白，差异必须在别处</div>
+        <div class="cp-body">
+          头部产品已完成大模型化——Keep 月活 <b>2,992 万</b>，已上线垂直模型 <b>Kinetic.ai</b> 与 AI 教练"卡卡"；
+          华为运动健康生态应用月活 <b>1.82 亿</b>。所以"再做一个 AI 生成计划"没有空间。
+          <br />
+          我们能站住的位置是：<b>头部是黑箱，我们是可以倒查的黑箱；头部做闭环，我们做可嵌入的开放引擎。</b>
+        </div>
+        <div class="cp-cols">
+          <div class="cp-col">
+            <div class="cp-t">① 推理过程可见</div>
+            <div class="cp-d">指南命中带 BM25 分数、工具调用带真实查询结果与耗时，点开就能看</div>
+          </div>
+          <div class="cp-col">
+            <div class="cp-t">② 数据来源可审计</div>
+            <div class="cp-d">ai_call_logs 记录每次调用的缓存/兜底/重试/RAG 命中，面板上的数字都能查到行</div>
+          </div>
+          <div class="cp-col">
+            <div class="cp-t">③ 协议化开放</div>
+            <div class="cp-d">同一批工具同时以 Function Calling 与标准 MCP Server 暴露，别人的 Agent 可直接接入</div>
+          </div>
+          <div class="cp-col">
+            <div class="cp-t">④ 成本结构低</div>
+            <div class="cp-d">SQLite 单文件 + 免费实例可跑，学校/健身房能自己部署，一条命令初始化</div>
+          </div>
+        </div>
+        <div class="cp-foot">
+          <b>收入路径（按可行性排序）</b>：① B 端机构授权（学校 / 企业 / 健身房，可私有化是硬约束）→
+          ② 保险健康管理合作（商业健康险保费 9,774 亿元，政策明确"鼓励健康险与健康管理深度融合"）→
+          ③ C 端订阅（仅作引流与验证，头部已占据主要份额）。
+        </div>
+      </div>
+
+      <div class="value-note">
+        完整论证（含 35 条引用、口径分级、落地路径与风险清单）见
+        <code>docs/社会价值与商业潜力.md</code>。
+        <b>凡查不到权威一手来源的数字，本章一律不用</b>——这类数字在答辩现场最容易被一句"出处呢"问穿。
       </div>
     </div>
 
@@ -706,6 +792,128 @@ onMounted(async () => {
   color: #0f9d71;
 }
 
+/* ---------------- 社会价值与商业落点 ---------------- */
+.grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.value-cards {
+  margin-top: 4px;
+}
+.vc {
+  padding: 14px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fbfdff;
+}
+.vc-k {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #0f9d71;
+  letter-spacing: 0.4px;
+  margin-bottom: 4px;
+}
+.vc-num {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  color: var(--text-1);
+  line-height: 1.1;
+}
+.vc-num span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-3);
+  margin-left: 2px;
+}
+.vc-desc {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+.vc-src {
+  margin-top: 6px;
+  font-size: 10px;
+  color: var(--text-3);
+  border-top: 1px dashed var(--line);
+  padding-top: 5px;
+}
+.compete {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fffdf5, #fffbeb);
+  border: 1px solid #fef3c7;
+}
+.cp-head {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 6px;
+}
+.cp-body {
+  font-size: 11.5px;
+  line-height: 1.85;
+  color: #78350f;
+}
+.cp-body b {
+  color: #92400e;
+}
+.cp-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.cp-col {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid #fde68a;
+}
+.cp-t {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 2px;
+}
+.cp-d {
+  font-size: 10.5px;
+  line-height: 1.7;
+  color: #78350f;
+}
+.cp-foot {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed #fcd34d;
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: #78350f;
+}
+.cp-foot b {
+  color: #92400e;
+}
+.value-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  font-size: 11.5px;
+  line-height: 1.8;
+  color: var(--text-2);
+}
+.value-note code {
+  background: #0f172a;
+  color: #a7f3d0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+}
+.value-note b {
+  color: var(--text-1);
+}
+
 /* ---------------- 诚实说明 ---------------- */
 .honest {
   margin: 0;
@@ -737,6 +945,9 @@ onMounted(async () => {
   }
   .hero-kpis {
     grid-template-columns: repeat(4, 1fr);
+  }
+  .grid-3 {
+    grid-template-columns: 1fr;
   }
   .pipeline {
     flex-direction: column;

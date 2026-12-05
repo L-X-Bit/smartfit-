@@ -155,6 +155,15 @@ export const config = {
      * 默认 3（首次 + 2 次重试）；想省钱可设 AI_MAX_ATTEMPTS=1。
      */
     maxAttempts: num(env.AI_MAX_ATTEMPTS, 3),
+    /**
+     * Function Calling（工具调用）最大跳数
+     * ------------------------------------------------------------------
+     * 一跳 = 模型要一次工具 → 我们执行 → 结果回填。
+     * 给 2 跳够覆盖「先查档案，再按档案查食物/动作」这种两步推理；
+     * 上限是为了防模型无限循环烧额度（每跳都是一次模型调用）。
+     * 想彻底关掉工具调用：AI_TOOL_MAX_HOPS=0。
+     */
+    toolMaxHops: num(env.AI_TOOL_MAX_HOPS, 2),
   },
 
   /** RAG / 缓存 / 限流 */

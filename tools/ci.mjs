@@ -52,6 +52,17 @@ if (!FAST) {
 
   console.log('\n— B. 食物名匹配回归 —');
   runNode(['tools/test-food-match.mjs'], '食物名匹配单测');
+
+  /**
+   * B2. 工具层（Function Calling / MCP）自检
+   * -------------------------------------------------------------------------
+   * 国赛二轮评估后新加的检查：5 个 AI 工具必须真的能查出数据。
+   * 这一步只读数据库、不调大模型，所以不需要 API Key、零成本；
+   * 但它能挡住一类很难发现的回归 —— 比如为了改 seed 动了 user_id 假设，
+   * 结果 `query_user_profile` 查不到用户、每个工具都静默返回空。
+   */
+  console.log('\n— B2. AI 工具层自检（Function Calling / MCP）—');
+  runNode(['tools/mcp-server.mjs', '--selftest'], 'MCP 工具自检（5 个工具真跑一次）');
 } else {
   console.log('（--fast：跳过 A / B）\n');
 }
@@ -127,6 +138,36 @@ record('指南条数 ≥ 20', stats.guidelines.docs >= 20, `${stats.guidelines.d
 record('动作条数 ≥ 60', stats.exercises.docs >= 60, `${stats.exercises.docs} 个`);
 record('食物条数 ≥ 250', stats.foods.docs >= 250, `${stats.foods.docs} 种`);
 record('向量通道已建索引', stats.vectorChannels.guidelines.vocabulary > 0, `词表 ${stats.vectorChannels.guidelines.vocabulary}`);
+
+/**
+ * 国赛二轮评估后补的结构检查：
+ *   ① 官方要求 README 必须写清技术架构与环境配置 —— 这里断言两个关键词在不在，
+ *      防止有人重写 README 时把这两节删了（评审真的会按官方清单核对）；
+ *   ② MCP 与 Function Calling 的入口必须存在（官方单列 4% 的那一项，不能只在文档里说有）。
+ */
+for (const [kw, name] of [
+  ['技术架构', 'README 含「技术架构」'],
+  ['环境变量', 'README 含「环境变量」'],
+]) {
+  record(name, readme.includes(kw));
+}
+for (const rel of [
+  'server/src/ai/tools.js',
+  'tools/mcp-server.mjs',
+  'docs/MCP与工具集成.md',
+  'docs/社会价值与商业潜力.md',
+]) {
+  record(`AI 工具集成产物存在 ${rel}`, fs.existsSync(path.join(ROOT, rel)));
+}
+// 工具层必须同时导出 Function Calling 与 MCP 两套定义（共用一份实现）
+const toolsSrc = fs.readFileSync(path.join(ROOT, 'server/src/ai/tools.js'), 'utf8');
+record('工具层导出 openaiToolDefs（Function Calling）', toolsSrc.includes('export function openaiToolDefs'));
+record('工具层导出 mcpToolDefs（MCP）', toolsSrc.includes('export function mcpToolDefs'));
+// 服务端必须真的把 tools 传给模型（而不是只在文档里写了"支持工具调用"）
+const providerSrc = fs.readFileSync(path.join(ROOT, 'server/src/ai/provider.js'), 'utf8');
+record('provider 支持 tools 参数', providerSrc.includes('body.tools = tools'));
+const appSrc = fs.readFileSync(path.join(ROOT, 'server/src/app.js'), 'utf8');
+record('业务路由已挂载 /api/meta（架构页数据源）', appSrc.includes("'/api/meta'"));
 
 // ---------------------------------------------------------------- 汇总
 const failed = results.filter((r) => !r.ok);

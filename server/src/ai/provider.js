@@ -105,10 +105,11 @@ function summarizeUpstreamError(status, rawText) {
 
 /**
  * 对话补全（非流式）
- * @param {{messages: Array<{role:string,content:string}>, jsonMode?: boolean, temperature?: number, maxTokens?: number}} opts
- * @returns {Promise<{content: string, usage: object, model: string, latencyMs: number, retryCount: number}>}
+ * @param {{messages: Array<{role:string,content:string}>, jsonMode?: boolean, temperature?: number, maxTokens?: number,
+ *          tools?: Array, toolChoice?: 'auto'|'none'|'required'}} opts
+ * @returns {Promise<{content: string, toolCalls: Array, usage: object, model: string, latencyMs: number, retryCount: number}>}
  */
-export async function chatComplete({ messages, jsonMode = false, temperature, maxTokens = 2400 }) {
+export async function chatComplete({ messages, jsonMode = false, temperature, maxTokens = 2400, tools = null, toolChoice = 'auto' }) {
   if (!config.ai.enabled) throw new AiError('未配置 AI_API_KEY，已切换到本地规则引擎');
 
   const start = Date.now();
@@ -121,9 +122,30 @@ export async function chatComplete({ messages, jsonMode = false, temperature, ma
     stream: false,
   };
 
+  /**
+   * 工具声明（Function Calling）
+   * -------------------------------------------------------------------------
+   * 只对支持 OpenAI 兼容 tools 协议的供应商有效（DeepSeek / 通义 / Moonshot / 智谱 / vLLM 都支持）。
+   * 注意两点容易踩的坑：
+   *   ① tools 与 response_format(json_object) 同时给，部分供应商会直接 400。
+   *      所以只要带了 tools 就不加 response_format（工具调用场景本来也不需要强制 JSON 输出）；
+   *   ② 老供应商不认 tools 字段时会报 400 —— 下面的重试逻辑会把 tools 摘掉再来一次，
+   *      保证「无工具能力」的模型仍能正常回答，不会因为接入工具而把功能弄挂。
+   */
+  let toolSupported = Boolean(tools?.length);
+  const buildBody = () => {
+    const body = { ...baseBody };
+    if (toolSupported) {
+      body.tools = tools;
+      body.tool_choice = toolChoice || 'auto';
+    } else if (jsonMode) {
+      body.response_format = { type: 'json_object' };
+    }
+    return body;
+  };
+
   let retryCount = 0;
-  // 第一次带 json_object，若供应商报错则去掉重试
-  let body = jsonMode ? { ...baseBody, response_format: { type: 'json_object' } } : baseBody;
+  let body = buildBody();
 
   /**
    * 重试策略（国赛改进项：降低「智能容错」触发率）
@@ -142,20 +164,43 @@ export async function chatComplete({ messages, jsonMode = false, temperature, ma
     try {
       const res = await requestOnce(url, body);
       const data = await res.json();
-      const content = data.choices?.[0]?.message?.content ?? '';
-      if (!content) throw new AiError('大模型返回内容为空', { retryable: true });
+      const message = data.choices?.[0]?.message || {};
+      const content = message.content ?? '';
+      /**
+       * 工具调用（Function Calling）：模型可以「不回答、先要工具」。
+       * 这种情况下 content 通常是空字符串，真正的内容在 message.tool_calls 里
+       * （每项形如 { id, type:'function', function:{ name, arguments } }，
+       *   arguments 是**字符串形式的 JSON**，需要上层自己 parse —— 这里不解析，
+       *   因为不同模型可能给出不合法 JSON，解析容错放在 tools.js 的 executeTool 里统一做）。
+       */
+      const toolCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
+      // 既没有文本也没有工具调用，才算异常
+      if (!content && !toolCalls.length) throw new AiError('大模型返回内容为空', { retryable: true });
       return {
         content,
+        toolCalls,
         usage: data.usage || {},
         model: data.model || config.ai.model,
         latencyMs: Date.now() - start,
         retryCount,
       };
     } catch (err) {
-      // JSON 模式不被支持时，去掉 response_format 再来一次（不占重试次数预算）
+      /**
+       * 400 的两种自适应降级（都不占重试次数预算，因为不是"失败"而是"换个说法"）：
+       *   ① 供应商不认 tools 字段 → 摘掉 tools 再来一次（模型退化为普通问答，功能不受影响）；
+       *   ② 供应商不认 response_format → 摘掉它，改为靠提示词约束 JSON。
+       */
+      if (err.status === 400 && body.tools) {
+        console.warn('[AI] 供应商不支持 tools 参数，本次改为普通问答（不降级功能，只放弃工具调用）');
+        toolSupported = false;
+        body = buildBody();
+        retryCount += 1;
+        attempt -= 1;
+        continue;
+      }
       if (err.status === 400 && body.response_format) {
         console.warn('[AI] 供应商不支持 response_format，改为提示词约束 JSON 输出');
-        body = baseBody;
+        body = { ...baseBody };
         retryCount += 1;
         attempt -= 1; // 这次不算失败，退回一次预算
         continue;

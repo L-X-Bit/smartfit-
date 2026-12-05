@@ -112,13 +112,30 @@ router.post(
         onDelta: (text, type) => send('delta', { text, type }),
         // 检索一完成就先推 `rag` 事件：扩展词 + 命中指南及其 BM25 分数 + 上下文长度
         onRetrieval: (retrieval) => send('rag', retrieval),
+        /**
+         * 工具调用（Function Calling）：每执行完一个工具立刻推一条 `tool` 事件。
+         * 前端据此实时显示「正在查食物库… → 鸡胸肉 165 kcal/100g」，
+         * 不用等整段回答结束才看到 Agent 干了什么。
+         */
+        onToolCall: (call) =>
+          send('tool', {
+            name: call.name,
+            args: call.args,
+            ok: call.ok,
+            summary: call.summary,
+            ms: call.ms,
+            error: call.error || null,
+          }),
       });
-      // 3. 结束事件：带上引用来源与检索诊断，前端可展示「知识库依据」
+      // 3. 结束事件：带上引用来源、检索诊断与工具调用记录，前端可展示完整推理链
       send('done', {
         provider: result.provider,
         latencyMs: result.latencyMs,
         refs: result.refs,
         retrieval: result.retrieval,
+        tools: result.tools || [],
+        toolHops: result.toolHops || 0,
+        toolError: result.toolError || null,
       });
     } catch (err) {
       send('error', { message: err.message || 'AI 服务异常' });

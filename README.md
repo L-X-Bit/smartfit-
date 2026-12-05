@@ -178,6 +178,8 @@
 | **输出长度控制** | 计划只让模型生成「第 1 周模板 + 递进说明」，其余周次由规则按渐进超负荷展开——实测把「19s 且降级」变成「7.2s 且一次通过」 |
 | **数值兜底校正** | 配餐与目标热量偏差超 ±8% 时，按比例自动缩放每份克数并重算营养值（实测 −39% → −0.4%） |
 | **三层降级** | 大模型 → 修复重试 → 规则引擎 / 检索式问答，**无 API Key 也能完整演示** |
+| **工具集成（Function Calling）** | AI 教练把 5 个平台能力注册成函数交给模型（查身体档案 / 查食物热量 / 查打卡统计 / 查身体趋势 / 检索动作库），**模型自主决定是否调用**；结果回填后再生成答案，最多 2 跳且有界可降级；每次调用在「Agent 思考过程」里显示工具名、真实参数、一句结论与耗时 |
+| **MCP Server** | 同一批工具、同一份实现，通过标准 **Model Context Protocol（2024-11-05，stdio JSON-RPC）** 暴露成 MCP 服务：`initialize` / `tools/list` / `tools/call` 全实现，任何 MCP 宿主可直接接入。`npm run mcp:list` / `npm run mcp:test` 离线可验 |
 | **可观测性** | `ai_call_logs` 记录场景/耗时/缓存/兜底/重试/RAG 命中，前端统计面板可查；对外只讲三个自洽指标：**智能容错命中率**（兜底生效比例，非失败率）、**大模型直连成功率**、**服务可用率**（恒 100%） |
 
 > 详细设计（选型对比、集成方式、优化策略、创新点）见技术文档 **第四章** 与 **第七章**。
@@ -401,6 +403,7 @@ AI_MODEL=deepseek-chat                    # 通义: qwen-plus ； Moonshot: moon
 │           ├── planAgent.js        # 训练计划六阶段编排
 │           ├── coachAgent.js       # 教练对话（SSE + 检索式降级）
 │           ├── dietAgent.js        # 饮食配餐 + 热量对齐校验
+│           ├── tools.js            # AI 工具层（5 个 Function Calling / MCP 共用工具）
 │           ├── fallback.js         # 本地规则引擎（兜底方案）
 │           ├── cache.js            # LRU + TTL 语义缓存
 │           └── observability.js    # AI 调用日志与统计
@@ -441,12 +444,18 @@ AI_MODEL=deepseek-chat                    # 通义: qwen-plus ； Moonshot: moon
 │   ├── apple-health-to-csv.mjs     # 导出 → CSV（命令行转档，与网页里的解析口径一致）
 │   ├── test-devices.mjs            # 设备同步自测（含自动同步令牌全流程）
 │   ├── test-apple-health-browser.mjs # 网页端「健康」导出解析自测（zip/xml 三形态 + 与命令行逐字段比对）
-│   ├── audit-pages.mjs             # 11 页功能与移动端布局体检
+│   ├── audit-pages.mjs             # 12 页功能与移动端布局体检
+│   ├── mcp-server.mjs              # MCP Server（stdio JSON-RPC，把同一批 AI 工具对外暴露）
+│   ├── warmup.mjs                  # 线上实例预热 / 保活（--watch 全程挂着）
+│   ├── cdp-shot.mjs                # 逐页截图（演示材料配图）
 │   └── verify-online.mjs           # 线上地址完整验收
 │
 └── docs/
     ├── 智练SmartFit-技术文档.pdf    # 技术文档（30 页以内）
     ├── 技术文档.html               # 技术文档源文件（可编辑后重新导出 PDF）
+    ├── 国赛改进报告.md              # 两轮第三方评估的逐条回应（改法 / 验证 / 仍缺）
+    ├── MCP与工具集成.md             # Function Calling + MCP Server 的设计与验证
+    ├── 社会价值与商业潜力.md         # 需求 / 政策 / 竞品 / 商业模式（35 条引用）
     └── screenshots/                # 界面截图（桌面 + mobile/ 手机端）
 ```
 
@@ -531,11 +540,13 @@ node server/scripts/smoke-test.mjs
 | **识图准确率评测** | `node tools/eval-vision.mjs` / `--set reallife` | 公开集 44 道菜（含 21 道中式）+ 4 张非食物图；**真实生活集 62 张自摄**：食材级 P/R/F1（严格/最保守/类别三档）、核心命中率、拒识率、份量、库内命中、延迟（报告：`docs/评测报告-图像识别.md`、`docs/评测报告-真实生活.md`、失败案例：`docs/失败案例复盘.md`） |
 | **检索质量评测** | `node tools/eval-rag.mjs` | 4 种检索模式 × 3 个数据集（dev 27 / val 12 / holdout 15）+ 食物别名集 932 条：Recall@1/3/5、MRR、耗时，以及「关闭查询扩展」的消融对照（报告：`docs/评测报告-检索.md`） |
 | **单元测试** | `npm test` | 服务端检索层 11 个用例（分词 / BM25 / 向量余弦 / RRF / 重排 / 四模式 / 结构化过滤 / 可解释五段）；前端纯函数 10 个用例（日期跨月跨年 / 纯 JS 解压 64KB / 苹果健康 CSV / 图片类型判定） |
-| **本地 CI（推荐）** | `node tools/ci.mjs` | 一条命令 32 项：单测 + 食物匹配回归 + 检索基准门禁（Recall 不许掉到线下）+ 结构自检（README 六要素 / 文档齐备 / 示例配置无真实密钥 / 知识库条数下限）；退出码可直接挂流水线，GitHub Actions 配置见 `.github/workflows/ci.yml` |
+| **本地 CI（推荐）** | `node tools/ci.mjs` | 一条命令 43 项：单测 + 食物匹配回归 + AI 工具层自检 + 检索基准门禁（Recall 不许掉到线下）+ 结构自检（README 六要素 / 文档齐备 / 示例配置无真实密钥 / 知识库条数下限）；退出码可直接挂流水线，GitHub Actions 配置见 `.github/workflows/ci.yml` |
 | 真实模型回放 | `node tools/test-vision-replay.mjs` | 拿真实照片重跑「识别 → 库匹配 → 双源校验」并打印每项数据来源 |
 | 界面体检 | `node tools/audit-pages.mjs [--mobile]` | 12 个页面：菜单完整性、标志性文案、移动端横向溢出 |
 | 冷启动治理 | `node tools/warmup.mjs [--watch]` / GitHub Actions `Keep Alive` | 线上实例唤醒耗时、保活窗口与免费额度权衡（见 `docs/国赛改进报告.md` 第 1 节） |
 | 架构页数据源 | `GET /api/meta/architecture` | 技术架构页的数字是否都来自真实统计（知识库规模 / 30 天调用 / 60 天轨迹 / 评测口径） |
+| AI 工具层 | `npm run mcp:list` / `npm run mcp:test` | 5 个 Function Calling 工具是否都能查出真实数据（不调模型、零成本，CI 里已强制跑） |
+| MCP 协议 | `echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \| node tools/mcp-server.mjs` | 标准 MCP 服务是否能正常握手与列工具（详见 `docs/MCP与工具集成.md`） |
 | 集成 | 真实服务 + 真实 SQLite + 真实 Agent 流水线 | 全链路数据流转 |
 | 降级 | 分别在有/无 `AI_API_KEY` 下验证 | 三层降级的正确性与提示诚实性 |
 
@@ -742,9 +753,11 @@ AI 能力层（RAG / Agent / 校验 / 降级）→ 前端工程与页面 → 图
 | 技术文档 | [`docs/智练SmartFit-技术文档.pdf`](docs/智练SmartFit-技术文档.pdf)（28 页 PDF + Word 同源版，含 AI 技术方案、创新点与**第七章评测与可信度验证**） |
 | 评测报告 | [`docs/评测报告-图像识别.md`](docs/评测报告-图像识别.md)、[`docs/评测报告-真实生活.md`](docs/评测报告-真实生活.md)、[`docs/评测报告-检索.md`](docs/评测报告-检索.md)（4 模式 × dev/val/holdout，可复跑） |
 | 失败案例复盘 | [`docs/失败案例复盘.md`](docs/失败案例复盘.md)（最差 6 张照片逐张摊开：标注 → 系统输出 → 归因 → 已改 → 仍缺） |
-| 国赛改进报告 | [`docs/国赛改进报告.md`](docs/国赛改进报告.md)（逐条回应第三方评估报告的 3 项 P0 + 5 项 P1 + 4 项 P2，含改法、验证方式与仍缺清单） |
+| 国赛改进报告 | [`docs/国赛改进报告.md`](docs/国赛改进报告.md)（逐条回应两轮第三方评估报告，含改法、验证方式与仍缺清单） |
+| MCP 与工具集成 | [`docs/MCP与工具集成.md`](docs/MCP与工具集成.md)（Function Calling 的 5 个工具、MCP 协议实现、3 条验证命令、诚实的边界说明） |
+| 社会价值与商业潜力 | [`docs/社会价值与商业潜力.md`](docs/社会价值与商业潜力.md)（需求缺口 / 政策原文 / 竞品格局 / 三条商业模式 / 落地路径 / 风险清单，35 条引用含口径分级） |
 | 省赛应答包 | [`docs/省赛-评委质疑应答.md`](docs/省赛-评委质疑应答.md)（正面回应校赛「待核」两条 + 3 分钟演示脚本） |
-| 工程质量 | `node tools/ci.mjs`（32 项离线门禁）+ `.github/workflows/ci.yml`（push 即跑），单测 21 项 |
+| 工程质量 | `node tools/ci.mjs`（43 项离线门禁）+ `.github/workflows/ci.yml`（push 即跑），单测 22 项 |
 
 ---
 

@@ -208,7 +208,7 @@ export const api = {
  * @param {{onDelta:Function, onDone:Function, onError:Function, onMeta:Function}} handlers
  * @returns {Promise<void>}
  */
-export async function streamCoach(question, { onDelta, onDone, onError, onMeta, onRag } = {}) {
+export async function streamCoach(question, { onDelta, onDone, onError, onMeta, onRag, onTool } = {}) {
   const token = tokenStore.get();
   const response = await fetch('/api/ai/coach', {
     method: 'POST',
@@ -271,6 +271,13 @@ export async function streamCoach(question, { onDelta, onDone, onError, onMeta, 
        * 兼容性：老客户端不注册 onRag 也不受影响（这里只是多一个分支）。
        */
       else if (event === 'rag') onRag?.(payload);
+      /**
+       * `tool` 事件：Agent 每执行完一次 Function Calling 就推一条
+       * （工具名 / 参数 / 一句结论 / 耗时）。前端在「Agent 思考过程」里
+       * 边收边渲染成一条工具调用记录，评委能看到 AI 真的去查了数据库，
+       * 而不是凭空说话。老客户端不注册 onTool 也不受影响。
+       */
+      else if (event === 'tool') onTool?.(payload);
       else if (event === 'error') onError?.(payload.message);
     }
   }
