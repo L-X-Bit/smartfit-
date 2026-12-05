@@ -58,6 +58,7 @@ const EXPECTED_MISSING = [
   ['server/.env', '含真实密钥，不入库；由 `.env.example` 复制生成'],
   ['server/data/', '运行时 SQLite 数据库，`npm run init:db` 自动生成'],
   ['server/uploads/', '用户上传图片（隐私），运行时创建'],
+  ['tools/tunnel-url.txt', '内网穿透工具运行时写出的临时网址，会随隧道重连变化，已在 .gitignore 里'],
 ];
 const expectedMissing = (p) => EXPECTED_MISSING.find(([prefix]) => p === prefix || p.startsWith(prefix));
 
