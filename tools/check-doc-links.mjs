@@ -40,6 +40,27 @@ const add = (kind, name, ok, detail = '') => {
 const looksLikeRepoPath = (s) =>
   /^(docs|server|web|tools|eval|scripts)\/[\w\u4e00-\u9fa5./-]*$/.test(s) && /\.[a-z]+$|\/$/.test(s);
 
+/**
+ * 「按设计就不在仓库里」的路径白名单
+ * ===========================================================================
+ * 这个检查器原本只做 `fs.existsSync`，于是把文档里**故意不入库**的路径全部判成失败：
+ *
+ *   · `server/.env`       —— 含真实密钥，.gitignore 忽略，由用户复制 .env.example 生成
+ *   · `server/data/*.db`  —— 运行时 SQLite，`npm run init:db` 自动生成
+ *   · `server/uploads/`   —— 用户上传的图片（隐私），运行时创建
+ *
+ * 后果很隐蔽：本地开发机上有 .env，所以 `node tools/ci.mjs` 全绿；
+ * GitHub Actions 是干净克隆、没有 .env，于是 CI **永远是红的**——
+ * 而红的是一项和代码质量无关的检查，反而让人不敢信任这道门禁。
+ * 白名单按「前缀匹配」写，命中时标记为 ✓ 并说明原因，而不是简单跳过不打印。
+ */
+const EXPECTED_MISSING = [
+  ['server/.env', '含真实密钥，不入库；由 `.env.example` 复制生成'],
+  ['server/data/', '运行时 SQLite 数据库，`npm run init:db` 自动生成'],
+  ['server/uploads/', '用户上传图片（隐私），运行时创建'],
+];
+const expectedMissing = (p) => EXPECTED_MISSING.find(([prefix]) => p === prefix || p.startsWith(prefix));
+
 for (const relDoc of TARGETS) {
   const abs = path.join(ROOT, relDoc);
   console.log(`\n================ 体检：${relDoc} ================`);
@@ -84,6 +105,12 @@ for (const relDoc of TARGETS) {
   for (const p of paths) {
     const clean = p.replace(/[，。、；：]+$/, '').replace(/\/$/, '');
     const exists = fs.existsSync(path.join(ROOT, clean));
+    // 白名单里的路径「不在仓库里」是设计如此，不算失败（见上方 EXPECTED_MISSING 说明）
+    const expected = expectedMissing(clean);
+    if (!exists && expected) {
+      add('路径', clean, true, `按设计不入库：${expected[1]}`);
+      continue;
+    }
     add('路径', clean, exists);
   }
 
