@@ -33,7 +33,37 @@ jobs:
         run: npm run init:db
 
       - name: 本地 CI（等价于 node tools/ci.mjs）
-        run: node tools/ci.mjs
+        # 失败时把最后 80 行输出写进 Step Summary。
+        # 原因：默认的失败日志要在 Actions 页面里点开两层才能看到，
+        # 而 Step Summary 会直接挂在这次检查的摘要上（Check Run 的 output 字段），
+        # 仓库外部工具、以及"只想看哪里红了"的人都能一眼拿到失败项，不用翻全量日志。
+        run: |
+          set +e
+          node tools/ci.mjs 2>&1 | tee ci-output.txt
+          STATUS=${PIPESTATUS[0]}
+          if [ "$STATUS" -ne 0 ]; then
+            {
+              echo "## ❌ 本地 CI 未通过（exit $STATUS）"
+              echo ""
+              echo "失败项摘要（完整输出见下方日志）："
+              echo '```'
+              grep -E '^✗|失败项|^  ✗' ci-output.txt | head -n 40
+              echo '```'
+              echo ""
+              echo "最后 80 行输出："
+              echo '```'
+              tail -n 80 ci-output.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$STATUS"
+          fi
+          {
+            echo "## ✅ 本地 CI 全部通过"
+            echo ""
+            echo '```'
+            tail -n 12 ci-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 重新生成检索评测报告并检查是否有未提交的漂移
         run: |
