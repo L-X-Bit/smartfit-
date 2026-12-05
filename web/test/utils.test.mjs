@@ -49,6 +49,43 @@ test('date.weekday / relative：返回非空字符串，不抛异常', () => {
   assert.equal(typeof dateUtil.relative(dateUtil.today()), 'string');
 });
 
+/**
+ * 信息流相对时间（国赛新增 formatFriendly）
+ * ---------------------------------------------------------------------------
+ * 这个函数有两个容易踩的坑，正是单测要盯住的地方：
+ *   ① 跨月/跨年时「今天/昨天」不能靠字符串比较，必须走日历日相减；
+ *   ② 23:59 与次日 00:01 只差 2 分钟，但属于不同的「天」，
+ *      所以不能拿时间戳差值 / 86400000 直接取整（会算成 0 天 → 误显示"今天"）。
+ */
+test('date.formatFriendly：今天 / 昨天 / 前天 / N 天前 / 退化到 MM-DD', () => {
+  const now = new Date();
+  // 今天：带 HH:mm
+  const today = dateUtil.formatFriendly(now);
+  assert.match(today, /^今天 \d{2}:\d{2}$/);
+
+  // 昨天 / 前天：把日期减一天，时间保持在中午避免跨日边界干扰
+  const atNoon = (offsetDays) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 30);
+    d.setDate(d.getDate() + offsetDays);
+    return d;
+  };
+  assert.match(dateUtil.formatFriendly(atNoon(-1)), /^昨天 12:30$/);
+  assert.match(dateUtil.formatFriendly(atNoon(-2)), /^前天 12:30$/);
+  assert.match(dateUtil.formatFriendly(atNoon(-4)), /^4 天前 12:30$/);
+
+  // 超过 7 天：退化成绝对时间 MM-DD HH:mm，不再用"N 天前"
+  const old = atNoon(-20);
+  const oldText = dateUtil.formatFriendly(old);
+  assert.match(oldText, /^\d{2}-\d{2} 12:30$/);
+
+  // 边界：23:59 → 次日 00:01 是"昨天"，不是"今天"
+  const late = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59);
+  assert.match(dateUtil.formatFriendly(late), /^昨天 23:59$/);
+
+  // 非法输入不应抛异常
+  assert.equal(dateUtil.formatFriendly('not-a-date'), '');
+});
+
 test('inflateRaw：能解出 zlib 压缩的原始数据（纯 JS 兜底路径）', () => {
   const samples = [
     'SmartFit 智练 - 健康数据导入',

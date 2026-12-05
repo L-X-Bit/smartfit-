@@ -407,6 +407,16 @@ async function waitFor(cdp, expression, timeoutMs = 120000, label = '') {
     await save('09-profile');
   }
 
+  // ============ 12.5 技术架构 / 创新点（国赛新增：一页讲清架构与创新点）
+  if (need('architecture')) {
+    console.log('[architecture]');
+    await goto('/architecture');
+    await waitFor(cdp, `document.body.innerText.includes('技术架构与创新点')`, 30000, 'architecture');
+    await sleep(1800);
+    // 想配 PPT 用长图：node tools/cdp-shot.mjs architecture --full
+    await save('15-architecture');
+  }
+
   // ============ 13. 设备同步（可穿戴：蓝牙心率 / 导入 / 演示）
   if (need('devices')) {
     console.log('[devices]');

@@ -75,7 +75,7 @@
       <div v-for="meal in summary.meals || []" :key="meal.mealType" class="card meal-card">
         <div class="meal-head">
           <div class="row">
-            <span class="meal-icon">{{ mealIcon(meal.mealType) }}</span>
+            <span class="meal-icon"><AppIcon :name="mealIcon(meal.mealType)" :size="15" /></span>
             <div>
               <div class="meal-name">{{ meal.mealName }}</div>
               <div class="text-muted">{{ meal.kcal }} kcal · 蛋白 {{ meal.protein }}g</div>
@@ -99,7 +99,7 @@
     <!-- ==================== 📷 拍照识别食物热量（多模态） ==================== -->
     <div class="card mt-16">
       <div class="card-title">
-        <span>📷 拍照识别食物热量</span>
+        <span><AppIcon name="camera" :size="15" /> 拍照识别食物热量</span>
         <div class="row">
           <!-- 站内还有「AI 拍照识热量」独立页（带识别历史/置信度/非食物检测），这里给出跳转入口 -->
           <el-button link type="primary" size="small" @click="$router.push('/food-scan')">
@@ -114,7 +114,7 @@
       <!-- 未选择图片：上传区 -->
       <div v-if="!visionPreview" class="vision-drop" @click="pickImage">
         <div class="vision-drop-inner">
-          <div class="vision-icon">📸</div>
+          <div class="vision-icon"><AppIcon name="camera" :size="26" /></div>
           <div class="vision-title">拍一张食物照片，自动算出热量</div>
           <div class="vision-desc">
             拍照或选图，AI 识别食物种类与份量并换算热量
@@ -124,7 +124,7 @@
             <el-button :icon="Picture" @click.stop="pickImage('album')">从相册选择</el-button>
           </div>
           <div v-if="!visionEnabled" class="vision-warn">
-            ⚠️ 当前未配置视觉模型：在 <code>server/.env</code> 设置 <code>AI_VISION_MODEL</code> 后重启后端即可使用
+            <AppIcon name="warn" :size="13" /> 当前未配置视觉模型：在 <code>server/.env</code> 设置 <code>AI_VISION_MODEL</code> 后重启后端即可使用
           </div>
         </div>
       </div>
@@ -247,9 +247,9 @@
             与目标偏差 {{ diet.kcalDeviation }}%{{ diet.inRange ? '（达标）' : '（超出 ±8%）' }}
           </el-tag>
           <el-tag v-if="diet.autoScaled" type="info" effect="plain" title="模型给出的份量偏离目标较大，已按食物库自动校正">
-            🔧 份量已自动校正
+            <AppIcon name="gear" :size="12" /> 份量已自动校正
           </el-tag>
-          <el-tag v-if="diet.cacheHit" type="info" effect="plain">⚡ 缓存复用</el-tag>
+          <el-tag v-if="diet.cacheHit" type="info" effect="plain"><AppIcon name="bolt" :size="11" /> 缓存复用</el-tag>
         </div>
 
         <div class="diet-meals">
@@ -264,7 +264,7 @@
         </div>
 
         <div v-if="diet.tips?.length" class="diet-tips">
-          <div v-for="(t, i) in diet.tips" :key="i">💡 {{ t }}</div>
+          <div v-for="(t, i) in diet.tips" :key="i"><AppIcon name="bulb" :size="12" /> {{ t }}</div>
         </div>
 
         <el-button type="success" class="btn-gradient mt-16" :icon="Check" @click="adoptDiet">一键采纳到今日饮食</el-button>
@@ -327,6 +327,7 @@ import { compressImage, dataUrlSize } from '@/utils/image';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
 import ChartBox from '@/components/ChartBox.vue';
+import AppIcon from '@/components/AppIcon.vue';
 
 const store = useUserStore();
 
@@ -515,7 +516,8 @@ const macroOption = computed(() => {
 });
 
 function mealIcon(type) {
-  return { breakfast: '🌅', lunch: '☀️', dinner: '🌙', snack: '🍎' }[type] || '🍽️';
+  // 返回图标名而不是 emoji：emoji 在缺字体的电脑上会变方框（见 components/AppIcon.vue）
+  return { breakfast: 'sun', lunch: 'sun', dinner: 'moon', snack: 'apple' }[type] || 'plate';
 }
 
 /** 读取某日饮食汇总 */
@@ -650,7 +652,9 @@ onMounted(async () => {
   margin-bottom: 12px;
 }
 .meal-icon {
-  font-size: 22px;
+  display: flex;
+  align-items: center;
+  color: var(--brand-dark);
 }
 .meal-name {
   font-size: 14px;

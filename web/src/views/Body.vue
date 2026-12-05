@@ -63,7 +63,7 @@
         </el-form>
 
         <div class="tips-box">
-          💡 每周固定同一天、同一时间测量，数据更可比。
+          <AppIcon name="bulb" :size="13" /> 每周固定同一天、同一时间测量，数据更可比。
         </div>
       </div>
 
@@ -171,6 +171,7 @@ import dayjsLike from '@/utils/date';
 import { api } from '@/api';
 import StatCard from '@/components/StatCard.vue';
 import ChartBox from '@/components/ChartBox.vue';
+import AppIcon from '@/components/AppIcon.vue';
 
 const loading = ref(false);
 const submitting = ref(false);

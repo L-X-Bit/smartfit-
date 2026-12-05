@@ -18,8 +18,8 @@
 import { config } from '../config/index.js';
 import { all, get, db, today, shiftDate, daysBetween, tx } from './index.js';
 
-/** 种子演示账号（与 seed.js 保持一致） */
-const SEED_USERNAMES = ['demo', 'lily', 'coach', 'runner'];
+/** 种子演示账号（必须与 seed.js 的 users 列表保持一致，否则新加账号会停在旧日期上） */
+const SEED_USERNAMES = ['demo', 'lily', 'coach', 'runner', 'momo', 'leo', 'ada', 'tim'];
 
 export function ensureDemoFresh() {
   if (!config.demoAutoShift) return { shifted: 0, reason: 'disabled（DEMO_AUTO_SHIFT=off）' };

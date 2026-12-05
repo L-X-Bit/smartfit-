@@ -27,6 +27,12 @@ const routes = [
       { path: 'food-scan', name: 'foodscan', component: () => import('@/views/FoodScan.vue'), meta: { title: 'AI 拍照识热量', icon: 'Camera', ai: true } },
       { path: 'community', name: 'community', component: () => import('@/views/Community.vue'), meta: { title: '运动社区', icon: 'ChatLineSquare' } },
       { path: 'profile', name: 'profile', component: () => import('@/views/Profile.vue'), meta: { title: '个人中心', icon: 'User' } },
+      /**
+       * 技术架构 / 创新点（国赛新增）
+       * 放在菜单最底部：它是「能讲清楚原理」的一页，属于答辩时主动翻给评委看的内容，
+       * 不适合放在用户每天用的功能中间。数字全部来自 /api/meta/architecture 的真实统计。
+       */
+      { path: 'architecture', name: 'architecture', component: () => import('@/views/Architecture.vue'), meta: { title: '技术架构', icon: 'Cpu', ai: true } },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' },

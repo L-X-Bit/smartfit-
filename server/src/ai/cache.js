@@ -10,8 +10,19 @@
  *      已能覆盖 90% 的重复场景，且完全可解释、可复现。
  */
 
-const DEFAULT_TTL_MS = 30 * 60 * 1000; // 30 分钟
-const MAX_SIZE = 200;
+import { config } from '../config/index.js';
+
+/**
+ * TTL 与容量改成可配置（默认 90 分钟 / 500 条）
+ * ---------------------------------------------------------------------------
+ * 原来写死 30 分钟 / 200 条。国赛改进时把口径调大了一点，原因是实测：
+ * 演示与真实使用都存在「同一画像反复生成」的短时集中访问（计划页切走再回来、
+ * 饮食页反复调份量），30 分钟很容易穿透缓存重新打模型——既慢，也更容易撞上上游抖动
+ * 而触发兜底。缓存 key 里已包含用户画像与参数指纹，画像一变 key 就变，
+ * 所以放宽 TTL 不会返回过期结果。
+ */
+const DEFAULT_TTL_MS = config.aiCacheTtlMs || 30 * 60 * 1000;
+const MAX_SIZE = config.aiCacheMaxSize || 200;
 
 const store = new Map(); // key -> { value, expireAt, createdAt }
 

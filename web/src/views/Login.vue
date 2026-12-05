@@ -9,7 +9,7 @@
     <!-- ==================== 左侧品牌区 ==================== -->
     <section class="brand-side">
       <div class="brand-inner">
-        <div class="brand-logo">💪 智练 SmartFit</div>
+        <div class="brand-logo"><AppIcon name="dumbbell" :size="22" /> <span>智练 SmartFit</span></div>
         <h1 class="brand-title">
           AI 驱动的<br />
           个人健康与运动管理平台
@@ -20,7 +20,7 @@
 
         <ul class="feature-list">
           <li v-for="f in features" :key="f.title">
-            <span class="feature-icon">{{ f.icon }}</span>
+            <span class="feature-icon"><AppIcon :name="f.icon" :size="18" /></span>
             <div>
               <div class="feature-title">{{ f.title }}</div>
               <div class="feature-desc">{{ f.desc }}</div>
@@ -86,6 +86,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { User, Lock, Avatar } from '@element-plus/icons-vue';
 import { useUserStore } from '@/stores/user';
+import AppIcon from '@/components/AppIcon.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -111,10 +112,10 @@ const rules = {
 };
 
 const features = [
-  { icon: '🤖', title: 'AI 健身教练', desc: '多阶段 Agent 生成训练计划' },
-  { icon: '📚', title: 'RAG 知识库', desc: '动作库检索增强，少编动作' },
-  { icon: '📊', title: '数据可视化', desc: '体重 / 热量 / 打卡一目了然' },
-  { icon: '🥗', title: '健康饮食配比', desc: '按目标热量核算营养素与餐单' },
+  { icon: 'bot', title: 'AI 健身教练', desc: '多阶段 Agent 生成训练计划' },
+  { icon: 'book', title: 'RAG 知识库', desc: '动作库检索增强，少编动作' },
+  { icon: 'chart', title: '数据可视化', desc: '体重 / 热量 / 打卡一目了然' },
+  { icon: 'plate', title: '健康饮食配比', desc: '按目标热量核算营养素与餐单' },
 ];
 
 /** 一键填入演示账号 */
@@ -180,6 +181,9 @@ async function onSubmit() {
   max-width: 480px;
 }
 .brand-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 17px;
   font-weight: 800;
   letter-spacing: 0.5px;
@@ -219,7 +223,7 @@ async function onSubmit() {
   background: rgba(255, 255, 255, 0.12);
   display: grid;
   place-items: center;
-  font-size: 18px;
+  color: #ecfdf5;
   backdrop-filter: blur(6px);
 }
 .feature-title {

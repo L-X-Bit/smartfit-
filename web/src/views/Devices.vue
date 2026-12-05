@@ -27,12 +27,43 @@
     <!-- ==================== 顶部总览 ==================== -->
     <div class="dev-hero card">
       <div class="hero-main">
-        <div class="hero-title">⌚ 把「手表 / 手环」的数据接进平台</div>
+        <div class="hero-title"><AppIcon name="watch" :size="17" /> 把「手表 / 手环」的数据接进平台</div>
         <div class="hero-desc">
           蓝牙心率 / 文件导入 / 演示模式，任选其一。
         </div>
+
+        <!--
+          「推荐路线」选择器（国赛改进项 P1-④）
+          --------------------------------------------------------------------
+          省赛线上验收发现：答辩现场用投影仪 / 没有蓝牙适配器的电脑打开这一页，
+          最上面顶着一大段红黄色「蓝牙接口不可用」「Chrome 没有提供 Web Bluetooth 接口」，
+          评委第一眼看到的就是一堆「不可用」，观感很负面。
+          但真相是：**这一页的核心能力根本不依赖蓝牙**——文件导入和演示模式在任何浏览器都能用。
+
+          所以这里改成一条「走哪条路」的选择器：
+            · 有蓝牙时默认落在「蓝牙实时」，那是最好的一条路；
+            · 没有蓝牙时默认落在「演示模式」，页面自己把最稳的那条路指给你，
+              而不是把不可用当成主角。
+          下方三张卡片会按选择高亮，非选中项只做轻微淡化（仍可操作，不做禁用）。
+        -->
+        <div class="route-bar">
+          <button
+            v-for="r in routes"
+            :key="r.key"
+            type="button"
+            class="route-chip"
+            :class="{ on: activeRoute === r.key, dim: activeRoute !== r.key }"
+            @click="pickRoute(r.key)"
+          >
+            <AppIcon :name="r.icon" :size="14" />
+            <span class="rc-label">{{ r.label }}</span>
+            <span class="rc-tag" :class="r.tagClass">{{ r.tag }}</span>
+          </button>
+        </div>
+
         <div class="hero-chips">
-          <span class="chip" :class="btReady ? 'ok' : 'warn'">蓝牙接口 {{ btReady ? '可用' : '不可用' }}</span>
+          <!-- 蓝牙不可用时不再是大警告，而是这一行灰色小字（要细节可以点开详情） -->
+          <span class="chip" :class="btReady ? 'ok' : 'muted'">蓝牙接口 {{ btReady ? '可用' : '不可用' }}</span>
           <span class="chip">已同步 {{ status.syncCount }} 次</span>
           <span class="chip" v-if="status.lastSync">{{ sourceText(status.lastSync.source) }} · {{ status.lastSync.createdAt }}</span>
         </div>
@@ -59,36 +90,39 @@
 
     <div class="grid dev-grid" style="grid-template-columns: 1fr 380px">
       <!-- ==================== ① 蓝牙实时心率 ==================== -->
-      <div class="card">
+      <div id="dev-card-bluetooth" class="card route-card" :class="{ 'route-active': activeRoute === 'bluetooth' }">
         <div class="card-title">
           <span>① 蓝牙心率带 / 手环（实时）</span>
           <span class="sub">标准心率服务 0x180D</span>
         </div>
 
         <!--
-          不支持蓝牙时的诊断卡
+          不支持蓝牙时的诊断：**折叠成一行灰色小字**
           ------------------------------------------------------------------
-          不写"暂不支持"这种废话，而是：① 说清楚**具体原因**（浏览器没这个接口 /
-          不是 https / 苹果设备），② 直接给**可点的补救按钮**（在安卓上可以用 intent:
-          链接强制跳到 Chrome / Edge / 三星浏览器打开本页），③ 提示 安卓首次连接要授权
-          「附近的设备 / 位置」权限——这一步没做，Chrome 里点连接也会立刻失败。
+          原来是一整块橙色警告卡（标题 + 两段解释 + 三个补救按钮 + 一行补充说明），
+          在答辩投影电脑上「蓝牙接口不可用」被放大成整页最显眼的内容——观感极差。
+          现在默认只留一行灰字（说明"为什么用不了 + 该走哪条路"），
+          细节和补救按钮（用 Chrome 打开 / 复制链接）收在 <details> 里，需要时才展开。
+          信息一点没丢，但视线焦点回到了「演示模式 / 文件导入」这两条真正可用的路上。
         -->
-        <div v-if="!btReady" class="bt-tip warn">
-          <div class="bt-tip-title">⚠️ {{ btDiag.title }}</div>
-          <div class="bt-tip-detail">{{ btDiag.detail }}</div>
-          <div v-if="btDiag.hint" class="bt-tip-detail">{{ btDiag.hint }}</div>
-          <div class="bt-tip-actions">
-            <el-button v-if="btDiag.android" size="small" type="primary" plain @click="openInBrowser('com.android.chrome')">
-              用 Chrome 打开
-            </el-button>
-            <el-button v-if="btDiag.android" size="small" plain @click="openInBrowser('com.microsoft.emmx')">用 Edge 打开</el-button>
-            <el-button v-if="btDiag.android" size="small" plain @click="openInBrowser('com.sec.android.app.sbrowser')">三星浏览器</el-button>
-            <el-button size="small" plain @click="copyLink">{{ linkCopied ? '已复制 ✓' : '复制本页链接' }}</el-button>
+        <details v-if="!btReady" class="bt-fold">
+          <summary>
+            <AppIcon name="warn" :size="12" />
+            蓝牙不可用：{{ btDiag.title }}。演示 / 导入照样能写数据，点这里看原因与补救方式。
+          </summary>
+          <div class="bt-fold-body">
+            <div class="bt-tip-detail">{{ btDiag.detail }}</div>
+            <div v-if="btDiag.hint" class="bt-tip-detail">{{ btDiag.hint }}</div>
+            <div class="bt-tip-actions">
+              <el-button v-if="btDiag.android" size="small" type="primary" plain @click="openInBrowser('com.android.chrome')">
+                用 Chrome 打开
+              </el-button>
+              <el-button v-if="btDiag.android" size="small" plain @click="openInBrowser('com.microsoft.emmx')">用 Edge 打开</el-button>
+              <el-button v-if="btDiag.android" size="small" plain @click="openInBrowser('com.sec.android.app.sbrowser')">三星浏览器</el-button>
+              <el-button size="small" plain @click="copyLink">{{ linkCopied ? '已复制 ✓' : '复制本页链接' }}</el-button>
+            </div>
           </div>
-          <div class="bt-tip-detail">
-            不换浏览器也能用：下方手动填、② 导入、③ 演示都可写数据。
-          </div>
-        </div>
+        </details>
 
         <div class="bt-bar">
           <el-button
@@ -118,7 +152,7 @@
           实测很多同学卡在这一步，所以写在界面上而不是只写进文档。
         -->
         <div v-if="btReady" class="bt-note">
-          💡 手环需先在自家 App 开「心率广播」，并断开手机蓝牙。
+          <AppIcon name="bulb" :size="13" /> 手环需先在自家 App 开「心率广播」，并断开手机蓝牙。
         </div>
         <!--
           手动记录心率 —— 「任何浏览器都能用」的兜底方案
@@ -130,7 +164,7 @@
         -->
         <div class="manual-box">
           <div class="manual-title">
-            ✍️ 没有蓝牙接口？直接手动填一次
+            <AppIcon name="pen" :size="13" /> 没有蓝牙接口？直接手动填一次
             <span class="manual-sub">任何浏览器可用</span>
           </div>
           <div class="manual-grid">
@@ -195,8 +229,8 @@
       </div>
 
       <!-- ==================== ② 导入 + ③ 演示 ==================== -->
-      <div>
-        <div class="card">
+      <div class="side-col">
+        <div id="dev-card-import" class="card route-card card-import mt-16" :class="{ 'route-active': activeRoute === 'import' }">
           <div class="card-title">
             <span>② 导入数据</span>
             <span class="sub">CSV / JSON / 健康导出 zip</span>
@@ -221,7 +255,7 @@
 
           <!-- 解析进度：大文件在本机流式处理，进度条让用户知道页面没卡死 -->
           <div v-if="appleParsing" class="apple-progress">
-            <span class="apple-progress-text">🍎 正在本机解析「健康」导出：{{ appleProgress }}</span>
+            <span class="apple-progress-text"><AppIcon name="apple" :size="13" /> 正在本机解析「健康」导出：{{ appleProgress }}</span>
             <div class="apple-progress-bar"><i :style="{ width: applePercent + '%' }" /></div>
           </div>
 
@@ -255,7 +289,7 @@ date,steps,restingHr,sleepHours,weightKg
             聚合出每日指标后走同一套「预览 → 确认导入」流程，后端接口不用改。
           -->
           <div class="apple-tip">
-            <div class="apple-title">🍎 Apple Watch / iPhone 用户：直接选「健康」导出文件</div>
+            <div class="apple-title"><AppIcon name="apple" :size="14" /> Apple Watch / iPhone 用户：直接选「健康」导出文件</div>
             <div class="apple-body">
               「健康」→ 头像 → 导出所有健康数据，选 <code>导出.zip</code> 即可（<code>export.xml</code> 也行）；<b>原始文件不上传</b>。
             </div>
@@ -284,7 +318,7 @@ date,steps,restingHr,sleepHours,weightKg
           </div>
         </div>
 
-        <div class="card mt-16">
+        <div id="dev-card-demo" class="card route-card card-demo" :class="{ 'route-active': activeRoute === 'demo' }">
           <div class="card-title">
             <span>③ 演示模式</span>
             <span class="sub">没有设备时也能完整演示</span>
@@ -298,7 +332,7 @@ date,steps,restingHr,sleepHours,weightKg
             <el-button type="primary" class="btn-gradient" :loading="demoRunning" @click="runDemo">一键生成</el-button>
           </div>
           <div class="demo-tip">
-            生成最近 {{ demoDays }} 天的步数 / 心率 / 睡眠。
+            生成最近 {{ demoDays }} 天的步数 / 心率 / 睡眠，一键写库，全部图表立刻有数据。
           </div>
         </div>
       </div>
@@ -338,7 +372,7 @@ date,steps,restingHr,sleepHours,weightKg
 
       <!-- 明文只显示一次 -->
       <div v-if="newTokenPlain" class="st-plain">
-        <div class="st-plain-title">✅ 令牌已生成，请立刻复制保存（关掉页面就不再显示）</div>
+        <div class="st-plain-title"><AppIcon name="check" :size="14" /> 令牌已生成，请立刻复制保存（关掉页面就不再显示）</div>
         <div class="st-plain-row">
           <code>{{ newTokenPlain }}</code>
           <el-button size="small" type="primary" plain @click="copyText(newTokenPlain, 'plain')">
@@ -369,7 +403,7 @@ date,steps,restingHr,sleepHours,weightKg
         <!-- ============ iPhone ============ -->
         <el-collapse-item name="iphone">
           <template #title>
-            <span class="sc-title">🍎 iPhone：快捷指令每天自动推</span>
+            <span class="sc-title"><AppIcon name="apple" :size="14" /> iPhone：快捷指令每天自动推</span>
             <span class="sc-sub">不装第三方 App</span>
           </template>
           <ol class="sc-steps">
@@ -405,7 +439,7 @@ date,steps,restingHr,sleepHours,weightKg
         <!-- ============ 电脑 ============ -->
         <el-collapse-item name="pc">
           <template #title>
-            <span class="sc-title">💻 电脑：监听目录 / 吃导出 zip</span>
+            <span class="sc-title"><AppIcon name="laptop" :size="14" /> 电脑：监听目录 / 吃导出 zip</span>
             <span class="sc-sub">免转 CSV、免上传</span>
           </template>
           <div class="sc-block">
@@ -437,7 +471,7 @@ date,steps,restingHr,sleepHours,weightKg
         <!-- ============ 安卓 ============ -->
         <el-collapse-item name="android">
           <template #title>
-            <span class="sc-title">🤖 安卓：蓝牙直连 / 免费 App 定时推</span>
+            <span class="sc-title"><AppIcon name="bot" :size="14" /> 安卓：蓝牙直连 / 免费 App 定时推</span>
             <span class="sc-sub">国产浏览器没蓝牙接口也有路</span>
           </template>
           <ul class="sc-steps">
@@ -475,7 +509,7 @@ date,steps,restingHr,sleepHours,weightKg
           <span class="sub">最近 30 条</span>
         </div>
         <div v-if="!history.length" class="empty-state">
-          <div class="empty-icon">📭</div>
+          <div class="empty-icon"><AppIcon name="inbox" :size="30" /></div>
           <div class="empty-text">还没有同步记录</div>
         </div>
         <div v-else class="hist-list">
@@ -497,6 +531,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { api } from '@/api';
 import ChartBox from '@/components/ChartBox.vue';
+// 内联 SVG 图标：emoji 在缺字体的投影电脑上会变方框（省赛验收问题），详见组件顶部说明
+import AppIcon from '@/components/AppIcon.vue';
 // 「健康」导出（zip / export.xml）在浏览器里解压 + 解析，不再要求用户先跑命令行转 CSV
 import { isAppleHealthFile, parseAppleHealthFile, rowsToCsv } from '@/utils/appleHealth';
 
@@ -1115,6 +1151,36 @@ const btDiag = computed(() => {
   };
 });
 
+// ---------------------------------------------------------------- 推荐路线（P1-④）
+/**
+ * 三条通路的「推荐路线」选择
+ * ---------------------------------------------------------------------------
+ * 有蓝牙（桌面 Chrome/Edge、安卓 Chrome）→ 默认落在「蓝牙实时」；
+ * 没有蓝牙（投影电脑、iOS、国产浏览器）→ 默认落在「演示模式」。
+ * 这样评委打开这一页看到的第一眼是「这条最稳的路可以用」，而不是一屏红字「不可用」。
+ * 注意：这里只是**视觉上的默认焦点**，三条路的按钮永远都是可用的，不做任何禁用。
+ */
+const activeRoute = ref('demo');
+
+const routes = computed(() => [
+  {
+    key: 'bluetooth',
+    icon: 'watch',
+    label: '蓝牙实时心率',
+    tag: btReady.value ? '推荐' : '本机不支持',
+    tagClass: btReady.value ? 'ok' : 'off',
+  },
+  { key: 'import', icon: 'inbox', label: '文件导入', tag: '任何浏览器', tagClass: 'ok' },
+  { key: 'demo', icon: 'bolt', label: '演示模式', tag: '答辩最快', tagClass: 'best' },
+]);
+
+/** 切换推荐路线：高亮对应卡片，并把它滚到可视区域中间 */
+function pickRoute(key) {
+  activeRoute.value = key;
+  const el = document.getElementById(`dev-card-${key}`);
+  el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+}
+
 /** 安卓上强制用指定浏览器打开本页（intent: 链接，浏览器不支持时自动回退到普通跳转） */
 function openInBrowser(pkg) {
   const url = location.href;
@@ -1185,6 +1251,9 @@ onMounted(async () => {
    */
   btReady.value = typeof navigator !== 'undefined' && !!navigator.bluetooth && window.isSecureContext;
 
+  // 有蓝牙就把默认焦点放在「蓝牙实时」，否则放在「演示模式」（答辩现场最稳的一条路）
+  activeRoute.value = btReady.value ? 'bluetooth' : 'demo';
+
   await refreshAll();
   await loadSync();
 });
@@ -1214,6 +1283,7 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 800;
   color: #064e3b;
+  display: flex; align-items: center; gap: 7px;
 }
 .hero-desc {
   font-size: 12.5px;
@@ -1248,6 +1318,132 @@ onBeforeUnmount(() => {
   color: #9a3412;
   font-weight: 700;
 }
+.chip.muted {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
+/* ---------------- 推荐路线选择器（P1-④） ---------------- */
+.route-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.route-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #d1fae5;
+  background: #fff;
+  color: #047857;
+  font-size: 12px;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.route-chip:hover {
+  border-color: #6ee7b7;
+  background: #f0fdf4;
+}
+.route-chip.on {
+  border-color: #059669;
+  background: linear-gradient(135deg, #059669, #10b981);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(16, 185, 129, 0.28);
+}
+.route-chip.dim {
+  opacity: 0.85;
+}
+.rc-tag {
+  font-size: 10px;
+  padding: 0 6px;
+  border-radius: 999px;
+  line-height: 15px;
+  background: #e2e8f0;
+  color: #475569;
+}
+.rc-tag.ok {
+  background: #d1fae5;
+  color: #047857;
+}
+.rc-tag.best {
+  background: #fef3c7;
+  color: #92400e;
+}
+.rc-tag.off {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+.route-chip.on .rc-tag {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+/* 被选中的路线卡片加一圈品牌色描边 + 顶部细条，视线一眼落上去 */
+.route-card {
+  position: relative;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.route-card.route-active {
+  border-color: #6ee7b7;
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.14);
+}
+.route-card.route-active::before {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 0;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+/* 右栏用 flex + order 把「③ 演示模式」提到「② 导入数据」前面：
+   答辩现场最稳的就是一键演示，先看到它。用 CSS 排序而不是搬模板，
+   是因为这两块各自很长，搬动容易漏标签、也不利于以后维护。 */
+.side-col {
+  display: flex;
+  flex-direction: column;
+}
+.card-demo { order: 1; }
+.card-import { order: 2; }
+.side-col .card-import.mt-16 {
+  margin-top: 16px;
+}
+
+/* ---------------- 蓝牙不可用：折叠成一行灰字 ---------------- */
+.bt-fold {
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: #94a3b8;
+  line-height: 1.7;
+}
+.bt-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  list-style: none;
+  padding: 4px 0;
+}
+.bt-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.bt-fold > summary:hover {
+  color: #64748b;
+}
+.bt-fold-body {
+  padding: 6px 0 2px 17px;
+  border-left: 2px solid #e2e8f0;
+  margin: 4px 0 2px 5px;
+}
+
 .hero-stats {
   display: flex;
   gap: 10px;
@@ -1562,6 +1758,7 @@ onBeforeUnmount(() => {
 .empty-icon {
   font-size: 30px;
   margin-bottom: 6px;
+  display: flex; align-items: center; justify-content: center; color: #cbd5e1;
 }
 .empty-text {
   font-size: 12.5px;
@@ -1583,6 +1780,7 @@ onBeforeUnmount(() => {
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
+  display: flex; align-items: center; gap: 5px;
 }
 .manual-sub {
   font-size: 11px;
@@ -1626,6 +1824,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
   color: #9a3412;
   margin-bottom: 4px;
+  display: flex; align-items: center; gap: 5px;
 }
 .apple-body {
   font-size: 11.5px;
@@ -1724,6 +1923,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
   color: #92400e;
   margin-bottom: 7px;
+  display: flex; align-items: center; gap: 5px;
 }
 .st-plain-row {
   display: flex;
@@ -1802,6 +2002,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-1);
+  display: inline-flex; align-items: center; gap: 5px;
 }
 .sc-sub {
   font-size: 11px;

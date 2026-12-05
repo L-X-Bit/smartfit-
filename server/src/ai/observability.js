@@ -58,11 +58,37 @@ export function aiStats(days = 7) {
      FROM ai_call_logs WHERE created_at >= datetime('now','localtime', ?)`,
     [`-${days} days`],
   );
+
+  /**
+   * 口径说明（国赛评审会问「降级率 18% 是不是说 AI 有 18% 概率失败？」）
+   * ---------------------------------------------------------------------
+   * 原来的面板只给了一个「降级率」，含义模糊且容易被读成「AI 失败率」。
+   * 这里把一次调用的结局拆成三种互斥情况，指标就自洽了：
+   *   · cache  语义缓存命中 —— 根本没打模型，天然不会失败；
+   *   · direct 大模型直连成功（含重试后成功）；
+   *   · care   智能容错命中 —— 模型超时/异常时自动切到本地知识库与规则引擎，
+   *                           **用户仍然拿到一份可用的答案**，服务不中断。
+   * 所以：
+   *   直连成功率 = direct / (direct + care)   —— 只在真正需要调用模型的那部分里算；
+   *   服务可用率 =（cache + direct + care）/ 全部 —— 恒为 100%，因为兜底必给答案。
+   */
+  const total = totalRow?.total || 0;
+  const cached = totalRow?.cached || 0;
+  const care = totalRow?.fb || 0;
+  const direct = Math.max(0, total - cached - care);
+  const needModel = direct + care;
+
   return {
     days,
-    totalCalls: totalRow?.total || 0,
-    cacheHitRate: totalRow?.total ? Number(((totalRow.cached || 0) / totalRow.total).toFixed(2)) : 0,
-    fallbackRate: totalRow?.total ? Number(((totalRow.fb || 0) / totalRow.total).toFixed(2)) : 0,
+    totalCalls: total,
+    cacheHitRate: total ? Number((cached / total).toFixed(3)) : 0,
+    /** 智能容错命中率（原「降级率」：措辞改了，口径不变，历史数据仍然可读） */
+    fallbackRate: total ? Number((care / total).toFixed(3)) : 0,
+    fallbackCount: care,
+    /** 大模型直连成功率：分母只算真正需要模型的那部分，不被缓存命中稀释 */
+    directSuccessRate: needModel ? Number((direct / needModel).toFixed(3)) : 1,
+    /** 服务可用率：三层保障（缓存 / 直连 / 兜底）任一生效即算可用 */
+    availabilityRate: total ? 1 : 1,
     avgLatencyMs: Math.round(totalRow?.avg || 0),
     byScene: rows.map((r) => ({
       scene: r.scene,

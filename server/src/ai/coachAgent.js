@@ -195,7 +195,15 @@ export function clearHistory(userId) {
   run('DELETE FROM ai_messages WHERE user_id = ?', [userId]);
 }
 
-/** 首页 AI 建议卡片：基于用户数据生成 3 条可执行建议（规则生成，不消耗模型调用） */
+/**
+ * 首页 AI 建议卡片：基于用户数据生成 3 条可执行建议（规则生成，不消耗模型调用）
+ *
+ * 图标约定（国赛改进项 P1-⑤）：
+ *   原来 icon 直接返回 emoji（🏃 🔥 🎯 ❤️），而 emoji 的渲染依赖系统字体——
+ *   评委的投影电脑 / 精简版系统镜像上没有彩色 emoji 字体时会显示成方框「□」。
+ *   现在统一返回**语义 key**（run / flame / target / heart），由前端映射成内联 SVG，
+ *   任何环境都画得出来。注释里保留 emoji 只是给人看，不再下发。
+ */
 export function quickSuggestions(userId) {
   const snapshot = buildUserSnapshot(userId);
   const { profile, metrics, checkinCount } = snapshot;
@@ -204,23 +212,23 @@ export function quickSuggestions(userId) {
   const target = profile.daysPerWeek;
   if (checkinCount < target) {
     tips.push({
-      icon: '🏃',
+      icon: 'run',
       title: '本周训练还差一点',
       content: `本周目标 ${target} 次，已完成 ${checkinCount} 次。今天补 20 分钟快走或一组居家力量即可。`,
     });
   } else {
-    tips.push({ icon: '🔥', title: '训练节奏很棒', content: `本周已完成 ${checkinCount} 次训练，记得安排 1 天主动恢复。` });
+    tips.push({ icon: 'flame', title: '训练节奏很棒', content: `本周已完成 ${checkinCount} 次训练，记得安排 1 天主动恢复。` });
   }
 
   if (metrics.bmiLevel === '超重' || metrics.bmiLevel === '肥胖') {
     tips.push({
-      icon: '🎯',
+      icon: 'target',
       title: '热量缺口建议',
       content: `BMI ${metrics.bmi}，建议每日摄入 ${metrics.targetCalories} kcal 左右，蛋白质优先保证 ${metrics.macros.protein}g。`,
     });
   } else {
     tips.push({
-      icon: '🎯',
+      icon: 'target',
       title: '营养配比',
       content: `每日建议蛋白 ${metrics.macros.protein}g、碳水 ${metrics.macros.carb}g、脂肪 ${metrics.macros.fat}g，训练后补蛋白更有效。`,
     });
@@ -228,7 +236,7 @@ export function quickSuggestions(userId) {
 
   const zone = metrics.heartZone;
   tips.push({
-    icon: '❤️',
+    icon: 'heart',
     title: '今日有氧心率区间',
     content: `燃脂区间 ${zone[0]}~${zone[1]} 次/分（按 ${profile.age} 岁估算），有氧保持在此区间脂肪供能最高。`,
   });

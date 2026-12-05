@@ -42,4 +42,28 @@ function formatTime(input) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export default { today, shift, weekday, relative, formatTime, pad };
+/**
+ * 信息流用的友好时间：'今天 21:14' / '昨天 07:26' / '3 天前 12:48' / '11-26 09:18'
+ * ---------------------------------------------------------------------------
+ * 为什么单独加一个函数而不是改 formatTime：
+ *   Checkin / 设备同步等页面需要的是**绝对时间**（"这条记录是哪天的"），
+ *   改成相对时间反而不好核对；而社区信息流的阅读习惯是相对时间。
+ *   两者用途不同，所以分开，谁需要什么用什么。
+ * 国赛改进点（P0-②数据真实感）：只显示 "12-04 19:32" 时，评委需要自己心算
+ * 「这是几天前的帖子」；显示成「昨天 19:32」才像一个真人在刷信息流。
+ */
+function formatFriendly(input) {
+  const d = input instanceof Date ? input : new Date(String(input).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return '';
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  // 用「日历日」相减，避免 23:59 与次日 00:01 被算成同一天
+  const dayOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((dayOf(new Date()) - dayOf(d)) / 86400000);
+  if (diff <= 0) return `今天 ${time}`;
+  if (diff === 1) return `昨天 ${time}`;
+  if (diff === 2) return `前天 ${time}`;
+  if (diff < 7) return `${diff} 天前 ${time}`;
+  return formatTime(d);
+}
+
+export default { today, shift, weekday, relative, formatTime, formatFriendly, pad };

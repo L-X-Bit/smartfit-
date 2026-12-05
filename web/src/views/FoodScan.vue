@@ -29,7 +29,7 @@
     <!-- ==================== 顶部功能区 ==================== -->
     <div class="card hero">
       <div class="hero-left">
-        <div class="hero-title">📷 AI 拍照识热量</div>
+        <div class="hero-title"><AppIcon name="camera" :size="19" /> AI 拍照识热量</div>
         <div class="hero-desc">
           拍照即识别食物与份量，匹配本地食物库后换算热量
         </div>
@@ -77,7 +77,7 @@
           并给两个兜底：复制链接、微信里对"原生可见的文件输入"宽容性更高。
         -->
         <div v-if="isWeChat" class="wx-tip">
-          <div class="wx-title">⚠️ 你正在微信里打开这个页面</div>
+          <div class="wx-title"><AppIcon name="warn" :size="14" /> 你正在微信里打开这个页面</div>
           <div class="wx-body">
             微信内置浏览器不支持网页拍照 / 选图，点右上角 <b>「···」→「在浏览器打开」</b> 即可。
             <br />
@@ -103,7 +103,7 @@
           @dragleave.prevent="dragging = false"
           @drop.prevent="onDrop"
         >
-          <div class="drop-icon">🍱</div>
+          <div class="drop-icon"><AppIcon name="plate" :size="34" /></div>
           <div class="drop-title" @click.stop="openPicker('album')">点击选择照片，或把图片拖到这里</div>
           <div class="drop-desc">手机端可直接调用相机拍照</div>
           <!-- 压缩中的轻量提示：不遮挡按钮（pointer-events:none），压缩一般不到 1 秒 -->
@@ -165,7 +165,7 @@
             这里把原因（格式 / 体积 / 解码失败 / 选择器根本没打开）和下一步动作直接摆出来。
           -->
           <div v-if="uploadError" class="upload-error">
-            <div class="ue-title">⚠️ {{ uploadError }}</div>
+            <div class="ue-title"><AppIcon name="warn" :size="14" /> {{ uploadError }}</div>
             <div v-if="uploadErrorTip" class="ue-tip">{{ uploadErrorTip }}</div>
             <div class="ue-actions">
               <span class="pick-wrap">
@@ -187,7 +187,7 @@
             </div>
           </div>
 
-          <div class="drop-tips">📏 旁边放个筷子 / 硬币做参照，份量更准</div>
+          <div class="drop-tips"><AppIcon name="ruler" :size="13" /> 旁边放个筷子 / 硬币做参照，份量更准</div>
         </div>
 
         <!-- 已选择图片：预览 -->
@@ -203,7 +203,7 @@
 
           <!-- 图片已经选好了，只是识别接口失败（超时/网络）——单独提示并可一键重试 -->
           <div v-if="analyzeError && !analyzing" class="upload-error">
-            <div class="ue-title">⚠️ {{ analyzeError }}</div>
+            <div class="ue-title"><AppIcon name="warn" :size="14" /> {{ analyzeError }}</div>
             <div class="ue-actions">
               <el-button size="small" type="primary" :icon="Refresh" @click="analyze">重新识别</el-button>
               <el-button size="small" :icon="Close" @click="reset">换一张图</el-button>
@@ -225,7 +225,7 @@
           <el-collapse-item name="e">
             <template #title>
               <span class="se-head">
-                <span class="se-title">🔬 识别是怎么做的</span>
+                <span class="se-title"><AppIcon name="flask" :size="14" /> 识别是怎么做的</span>
                 <span class="se-sub">展开看</span>
               </span>
             </template>
@@ -244,13 +244,14 @@
         <div class="card-title">
           <span>② 识别结果</span>
           <span v-if="result?.meta" class="sub">
-            {{ result.meta.model }} · {{ (result.meta.latencyMs / 1000).toFixed(1) }}s · 库匹配 {{ result.meta.libraryRatio }}%
+            {{ result.meta.model || '视觉模型' }} · {{ ((result.meta.latencyMs ?? 0) / 1000).toFixed(1) }}s ·
+            <span :class="{ 'lib-warn': !libMatch.matched }">{{ libMatch.text }}</span>
           </span>
         </div>
 
         <!-- 空状态 -->
         <div v-if="!result && !analyzing" class="empty-state">
-          <div class="empty-icon">🔍</div>
+          <div class="empty-icon"><AppIcon name="search" :size="34" /></div>
           <div class="empty-title">还没有识别结果</div>
           <div class="empty-desc">上传一张照片，AI 会告诉你这一餐大概多少热量</div>
         </div>
@@ -295,7 +296,7 @@
 
           <!-- ⚖️ 快速精确：家里有厨房秤时，直接输入整餐总重量，一步算出精确热量 -->
           <div class="weigh-bar">
-            <span class="wb-title">⚖️ 更精确（可选）</span>
+            <span class="wb-title"><AppIcon name="scale" :size="13" /> 更精确（可选）</span>
             <el-input-number
               v-model="totalWeightInput"
               :min="10"
@@ -339,7 +340,7 @@
                 </div>
 
                 <!-- 模型给出的判断依据：让「重量是怎么来的」不再是黑盒 -->
-                <div v-if="it.reference" class="fs-ref">📏 {{ it.reference }}</div>
+                <div v-if="it.reference" class="fs-ref"><AppIcon name="ruler" :size="12" /> {{ it.reference }}</div>
 
                 <!-- 份量校准：用模型给的区间做三档快捷选择，比让用户凭空填克数可靠得多 -->
                 <div class="fs-presets">
@@ -523,14 +524,14 @@
         </div>
 
         <div v-if="advice.advice.issues?.length" class="ab-block">
-          <div class="ab-title">⚠️ 需要注意</div>
+          <div class="ab-title"><AppIcon name="warn" :size="14" /> 需要注意</div>
           <ul>
             <li v-for="(t, i) in advice.advice.issues" :key="i">{{ t }}</li>
           </ul>
         </div>
 
         <div v-if="advice.advice.suggestions?.length" class="ab-block">
-          <div class="ab-title">💡 调整建议</div>
+          <div class="ab-title"><AppIcon name="bulb" :size="14" /> 调整建议</div>
           <ul>
             <li v-for="(t, i) in advice.advice.suggestions" :key="i">{{ t }}</li>
           </ul>
@@ -574,6 +575,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { Camera, Picture, Refresh, Close, Check, Delete, Loading, Download, MagicStick } from '@element-plus/icons-vue';
 import { api } from '@/api';
 import { compressImage, dataUrlSize, looksLikeImage } from '@/utils/image';
+import AppIcon from '@/components/AppIcon.vue';
 
 const mealNameMap = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' };
 
@@ -590,6 +592,26 @@ const imageWH = ref('');
 const result = ref(null);         // 识别结果（含 scanId）
 const history = ref([]);          // 历史记录
 const mealType = ref('lunch');
+
+/**
+ * 结果标题里的「库匹配」文案
+ * ---------------------------------------------------------------------------
+ * 省赛线上验收发现这里会渲染成「库匹配 %」——数字是空的。
+ * 两种可能都兜住（不再依赖后端一定有 libraryRatio 字段）：
+ *   ① 后端老版本 / 异常分支没有 libraryRatio → 用 matchedCount 与 totalItems 现算；
+ *   ② 连 matchedCount 都没有 → 明确显示「—」，绝不出现「%」前面空一格这种未填充的样子。
+ * 另外措辞也从「库匹配 N%」改成「库匹配 N/M 种食物」——
+ * 百分比在 0% 时看起来像出错，而「3/4 种」是确定有值、评委一眼能读懂的表述。
+ */
+const libMatch = computed(() => {
+  const m = result.value?.meta;
+  if (!m) return { text: '库匹配 —', matched: false };
+  const total = Number(m.totalItems ?? (result.value?.items || []).length ?? 0);
+  const matchedRaw = Number(m.matchedCount ?? (result.value?.items || []).filter((i) => i?.source === 'library').length);
+  const matched = Number.isFinite(matchedRaw) ? matchedRaw : 0;
+  if (!total) return { text: '库匹配 —', matched: false };
+  return { text: `库匹配 ${matched}/${total} 种食物`, matched: matched > 0 };
+});
 
 // 「识别是怎么做的」折叠面板：默认收起，减少页面文字量
 const explainOpen = ref([]);
@@ -1094,7 +1116,18 @@ async function loadScan(h) {
       referenceObject: detail.referenceObject || null,
       scaleConfidence: detail.scaleConfidence || minConfidence(detail.items),
       scaleWarning: null,
-      meta: null,
+      /**
+       * 历史记录也要有 meta：否则结果标题那条「模型 · 耗时 · 库匹配 N/M 种」会整条消失，
+       * 用户切到历史详情时看不出「这一餐有几项是库内精确值」。
+       * 历史接口没返回 meta，就用条目里的 source 字段现算（source==='library' 即命中食物库）。
+       */
+      meta: {
+        provider: h.provider || 'vision',
+        model: h.model || '历史记录',
+        latencyMs: h.latencyMs || 0,
+        totalItems: (detail.items || []).length,
+        matchedCount: (detail.items || []).filter((i) => i?.source === 'library').length,
+      },
     };
     initResultItems(wrapper);
     result.value = wrapper;
@@ -1149,6 +1182,7 @@ onMounted(async () => {
   font-size: 20px;
   font-weight: 800;
   margin-bottom: 6px;
+  display: flex; align-items: center; gap: 7px;
 }
 .hero-desc {
   font-size: 13px;
@@ -1207,6 +1241,7 @@ onMounted(async () => {
   font-size: 13px;
   font-weight: 800;
   color: #92400e;
+  display: flex; align-items: center; gap: 5px;
 }
 .wx-body {
   font-size: 12px;
@@ -1352,6 +1387,7 @@ onMounted(async () => {
   font-weight: 700;
   color: #b91c1c;
   line-height: 1.6;
+  display: flex; align-items: center; gap: 5px;
 }
 .ue-tip {
   font-size: 11.5px;
@@ -1388,6 +1424,7 @@ onMounted(async () => {
 .drop-icon {
   font-size: 40px;
   margin-bottom: 10px;
+  display: flex; align-items: center; justify-content: center; color: #94a3b8;
 }
 .drop-title {
   font-size: 14px;
@@ -1421,6 +1458,7 @@ onMounted(async () => {
   line-height: 1.6;
   padding-top: 12px;
   border-top: 1px dashed #e2e8f0;
+  display: inline-flex; align-items: center; gap: 4px;
 }
 
 .preview-area {
@@ -1620,6 +1658,7 @@ onMounted(async () => {
   font-weight: 700;
   color: var(--text-2);
   margin-bottom: 4px;
+  display: flex; align-items: center; gap: 5px;
 }
 .ab-block ul {
   margin: 0;
@@ -1655,6 +1694,7 @@ onMounted(async () => {
   font-size: 12.5px;
   font-weight: 700;
   color: #3730a3;
+  display: inline-flex; align-items: center; gap: 4px;
 }
 .wb-unit {
   font-size: 12px;
@@ -1725,6 +1765,7 @@ onMounted(async () => {
   border-radius: 6px;
   padding: 3px 8px;
   display: inline-block;
+  display: flex; align-items: center; gap: 4px;
 }
 .fs-presets {
   display: flex;
@@ -1796,6 +1837,7 @@ onMounted(async () => {
   font-size: 12.5px;
   font-weight: 700;
   color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 5px;
 }
 .se-sub {
   font-size: 11px;
@@ -1825,6 +1867,7 @@ onMounted(async () => {
 .empty-icon {
   font-size: 40px;
   margin-bottom: 10px;
+  display: flex; align-items: center; justify-content: center; color: #cbd5e1;
 }
 .empty-title {
   font-size: 14px;
@@ -2109,5 +2152,10 @@ onMounted(async () => {
   .calc-toolbar .el-select {
     width: 100% !important;
   }
+}
+
+/* 结果标题里的「库匹配 N/M 种食物」：命中数 0 时变灰提示，不再出现「库匹配 %」这种空值 */
+.lib-warn {
+  color: var(--text-3);
 }
 </style>

@@ -91,6 +91,15 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     chunkSizeWarningLimit: 1500,
+    /**
+     * 生产构建**不产出 source map**（安全项，国赛评审会被问到）
+     * -------------------------------------------------------------------
+     * Vite 默认就是 false，这里显式写出来是为了「可审计」：
+     * 任何人打开这个文件就能看到结论，而不是靠猜默认值。
+     * 注意：真正的泄露风险不只是构建产 map，还有「SPA 回落把不存在的 .map 也返回 200」
+     * —— 那段在 server/src/app.js 里修掉了（只回落看起来像页面路由的 GET）。
+     */
+    sourcemap: false,
     rollupOptions: {
       output: {
         /**

@@ -125,7 +125,20 @@ export async function chatComplete({ messages, jsonMode = false, temperature, ma
   // 第一次带 json_object，若供应商报错则去掉重试
   let body = jsonMode ? { ...baseBody, response_format: { type: 'json_object' } } : baseBody;
 
-  for (let attempt = 0; attempt <= 1; attempt += 1) {
+  /**
+   * 重试策略（国赛改进项：降低「智能容错」触发率）
+   * -------------------------------------------------------------------------
+   * 原来只有「首次 + 1 次重试」。实测上游抖动（5xx / 连接重置 / 边缘节点 502）
+   * 常常在 1~2 秒内自愈，只重试一次仍有相当比例落到本地兜底。
+   * 现在改为「首次 + 最多 maxAttempts-1 次」，退避 600ms → 1400ms：
+   *   · 只对 retryable（网络错误 / 429 / 5xx）重试，4xx 参数错误不浪费额度；
+   *   · 总耗时仍受 AI_TIMEOUT_MS 单次超时约束，不会无限拖长；
+   *   · retryCount 会写进 ai_call_logs，面板上「重试次数」列同步可见，可审计。
+   */
+  const maxAttempts = Math.max(1, Number(config.ai.maxAttempts) || 2);
+  const BACKOFF_MS = [600, 1400, 2600];
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       const res = await requestOnce(url, body);
       const data = await res.json();
@@ -139,20 +152,20 @@ export async function chatComplete({ messages, jsonMode = false, temperature, ma
         retryCount,
       };
     } catch (err) {
-      // JSON 模式不被支持时，去掉 response_format 再来一次
-      if (attempt === 0 && err.status === 400 && body.response_format) {
+      // JSON 模式不被支持时，去掉 response_format 再来一次（不占重试次数预算）
+      if (err.status === 400 && body.response_format) {
         console.warn('[AI] 供应商不支持 response_format，改为提示词约束 JSON 输出');
         body = baseBody;
         retryCount += 1;
+        attempt -= 1; // 这次不算失败，退回一次预算
         continue;
       }
-      if (attempt === 0 && err.retryable) {
-        console.warn('[AI] 首次调用失败，正在重试：', err.message);
-        await new Promise((r) => setTimeout(r, 800));
-        retryCount += 1;
-        continue;
-      }
-      throw err;
+      const canRetry = err.retryable && attempt < maxAttempts - 1;
+      if (!canRetry) throw err;
+      const wait = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
+      console.warn(`[AI] 第 ${attempt + 1} 次调用失败（${err.message}），${wait}ms 后重试`);
+      retryCount += 1;
+      await new Promise((r) => setTimeout(r, wait));
     }
   }
   throw new AiError('大模型调用失败（已重试）');

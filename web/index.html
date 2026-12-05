@@ -2,7 +2,17 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💪</text></svg>" />
+    <!--
+      站点图标：**不要用 emoji 当图标**
+      ----------------------------------------------------------------------
+      原来写的是 <text>💪</text> 的裸 SVG。emoji 的字形来自系统字体，
+      在没装彩色 emoji 字体的机器上，标签页图标会渲染成一个空心方块。
+      这里改成纯矢量路径（哑铃 + 品牌绿底），任何系统都一定画得出来。
+    -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Cg stroke='%23ffffff' stroke-width='2.1' stroke-linecap='round' fill='none'%3E%3Cpath d='M8 12.5v7M11.6 9.5v13M20.4 9.5v13M24 12.5v7M11.6 16h8.8'/%3E%3C/g%3E%3C/svg%3E"
+    />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
@@ -30,6 +40,8 @@
       }
       #splash.splash-hide { opacity: 0; pointer-events: none; }
       #splash .logo { font-size: 44px; line-height: 1; margin-bottom: 14px; animation: splash-pop .8s ease-out; }
+      /* 品牌标：内联 SVG（纯路径，不依赖 emoji 字体）。配色与外层渐变底统一 */
+      #splash .logo svg { display: block; width: 54px; height: 54px; filter: drop-shadow(0 6px 14px rgba(16,185,129,.35)); }
       #splash .title { font-size: 20px; font-weight: 700; color: #1f2937; letter-spacing: .5px; }
       #splash .subtitle { margin-top: 6px; font-size: 13px; color: #6b7280; }
       #splash .bar { margin-top: 22px; width: 190px; height: 4px; border-radius: 999px; background: #dbeafe; overflow: hidden; }
@@ -43,7 +55,14 @@
   </head>
   <body>
     <div id="splash">
-      <div class="logo">💪</div>
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="54" height="54" fill="none">
+          <rect width="32" height="32" rx="9" fill="#10b981" />
+          <g stroke="#ffffff" stroke-width="2.1" stroke-linecap="round">
+            <path d="M8 12.5v7M11.6 9.5v13M20.4 9.5v13M24 12.5v7M11.6 16h8.8" />
+          </g>
+        </svg>
+      </div>
       <div class="title">智练 SmartFit</div>
       <div class="subtitle">AI 驱动的个人健康运动管理平台</div>
       <div class="bar"><i></i></div>

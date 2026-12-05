@@ -12,7 +12,10 @@
     <!-- ==================== 顶部欢迎条 ==================== -->
     <div class="welcome card">
       <div class="welcome-left">
-        <div class="hello">你好，{{ store.nickname }} 👋</div>
+        <div class="hello">
+          <span>你好，{{ store.nickname }}</span>
+          <AppIcon name="wave" :size="22" class="hello-wave" />
+        </div>
         <div class="sub">
           今天是 {{ data.date }}，目标「{{ data.user?.goalText || '保持健康' }}」
           <span v-if="data.streak > 0" class="text-brand">· 已连续打卡 {{ data.streak }} 天</span>
@@ -87,7 +90,16 @@
           <div v-for="g in data.goals || []" :key="g.key" class="goal-item">
             <div class="goal-head">
               <span class="goal-label">{{ g.label }}</span>
-              <span class="goal-value">
+              <!--
+                超额完成不再显示成「5 / 4 天 → 100%」。
+                超出目标时改成「已达标 · 超出 1 天」，进度条照旧封顶 100（条不能溢出）。
+              -->
+              <span v-if="isExceeded(g)" class="goal-value done">
+                <b>{{ g.current }}</b> {{ g.unit }}
+                <span class="goal-badge">已达标</span>
+                <span class="goal-exceed">超出 {{ g.exceed }} {{ g.unit }}</span>
+              </span>
+              <span v-else class="goal-value">
                 <b>{{ g.current }}</b> / {{ g.target }} {{ g.unit }}
               </span>
             </div>
@@ -95,9 +107,11 @@
               :percentage="g.rate"
               :stroke-width="9"
               :show-text="false"
-              :color="progressColor(g.rate)"
+              :color="progressColor(g.rawRate ?? g.rate)"
             />
-            <div class="goal-rate" :style="{ color: progressColor(g.rate) }">{{ g.rate }}%</div>
+            <div class="goal-rate" :style="{ color: progressColor(g.rawRate ?? g.rate) }">
+              {{ isExceeded(g) ? '已达成目标' : `${g.rate}%` }}
+            </div>
           </div>
         </div>
       </div>
@@ -126,7 +140,7 @@
             />
           </div>
           <div class="plan-tip">
-            💡 勾选完成即自动生成运动打卡（计划 → 执行 → 打卡）。
+            <AppIcon name="bulb" :size="13" /> 勾选完成即自动生成运动打卡（计划 → 执行 → 打卡）。
           </div>
         </template>
 
@@ -142,7 +156,7 @@
         </div>
         <div class="tips">
           <div v-for="(tip, i) in data.tips || []" :key="i" class="tip-item">
-            <span class="tip-icon">{{ tip.icon }}</span>
+            <span class="tip-icon"><AppIcon :name="tipIconName(tip.icon)" :size="19" /></span>
             <div>
               <div class="tip-title">{{ tip.title }}</div>
               <div class="tip-content">{{ tip.content }}</div>
@@ -161,10 +175,31 @@ import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
 import StatCard from '@/components/StatCard.vue';
 import ChartBox from '@/components/ChartBox.vue';
+import AppIcon from '@/components/AppIcon.vue';
 
 const store = useUserStore();
 const loading = ref(true);
 const data = ref({});
+
+/**
+ * AI 建议卡片的图标名映射
+ * ---------------------------------------------------------------------------
+ * 后端 quickSuggestions 原来直接返回 emoji（🏃 🔥 🎯 ❤️）当图标。
+ * emoji 在缺字体的电脑上会变成方框，所以现在后端改返回**语义 key**（run/flame/target/heart），
+ * 前端映射成内联 SVG；这里同时保留对老 emoji 值的兼容（线上老版本接口 / 浏览器缓存）。
+ */
+const TIP_ICON_MAP = {
+  run: 'run',
+  flame: 'flame',
+  target: 'target',
+  heart: 'heart',
+  '🏃': 'run',
+  '🔥': 'flame',
+  '🎯': 'target',
+  '❤️': 'heart',
+  '❤': 'heart',
+};
+const tipIconName = (key) => TIP_ICON_MAP[key] || 'bulb';
 
 /** 找到指定 key 的目标项 */
 const findGoal = (key) => (data.value.goals || []).find((g) => g.key === key);
@@ -176,11 +211,18 @@ const remainingKcal = computed(() => {
   return g ? Math.max(0, g.target - g.current) : 0;
 });
 
-/** 进度颜色：<60% 蓝、60~99% 绿、100% 橙（警示超标） */
+/** 进度颜色：<60% 蓝、60~99% 绿、≥100% 橙（达标 / 超额，同时提示「摄入超标」也要留意） */
 function progressColor(rate) {
   if (rate >= 100) return '#f59e0b';
   if (rate >= 60) return '#10b981';
   return '#3b82f6';
+}
+
+/** 是否超额完成（后端会给出 exceed；老接口没有该字段时用 current > target 兜底判断） */
+function isExceeded(g) {
+  if (!g) return false;
+  if (typeof g.exceed === 'number') return g.exceed > 0;
+  return Number(g.current) > Number(g.target);
 }
 
 /** 近 7 天收支折线图配置 */
@@ -256,9 +298,15 @@ onMounted(async () => {
   border: 1px solid #d1fae5;
 }
 .hello {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 19px;
   font-weight: 800;
   margin-bottom: 6px;
+}
+.hello-wave {
+  color: #10b981;
 }
 .welcome .sub {
   font-size: 13px;
@@ -295,6 +343,26 @@ onMounted(async () => {
 .goal-value b {
   font-size: 13.5px;
   color: var(--text-1);
+}
+.goal-value.done b {
+  color: #047857;
+}
+.goal-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d1fae5;
+  color: #047857;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  vertical-align: 1px;
+}
+.goal-exceed {
+  margin-left: 4px;
+  font-size: 10.5px;
+  color: #b45309;
 }
 .goal-rate {
   position: absolute;
@@ -340,8 +408,15 @@ onMounted(async () => {
   border: 1px solid #fef3c7;
 }
 .tip-icon {
-  font-size: 20px;
-  line-height: 1.2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  background: #fef3c7;
+  color: #b45309;
 }
 .tip-title {
   font-size: 13px;

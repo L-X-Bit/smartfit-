@@ -27,6 +27,19 @@ function sendError(res, status, message, extra = {}) {
 }
 
 export function notFoundHandler(req, res) {
+  /**
+   * 静态资源 404 与接口 404 分开说。
+   * 原来是一句「接口不存在: GET /assets/index-xxx.js.map」——对浏览器是废话，
+   * 对安全扫描工具又容易被误读成「该路径存在，只是内容为空」。
+   * 这里对带扩展名的资源请求返回 plain text 404，语义清晰：
+   * 文件不存在就是不存在（本项目生产构建不产出 .map，见 web/vite.config.js）。
+   */
+  const looksLikeAsset = /\.(js|mjs|css|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|txt|json)$/i.test(req.path);
+  if (looksLikeAsset) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.status(404).send('404 Not Found：该静态资源不存在（生产构建不产出 source map）');
+  }
   return sendError(res, 404, `接口不存在: ${req.method} ${req.originalUrl}`);
 }
 

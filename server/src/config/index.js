@@ -138,18 +138,36 @@ export const config = {
      *   文本生成（教练/计划）仍沿用 AI_TEMPERATURE=0.6，保留表达多样性。
      */
     visionTemperature: num(env.AI_VISION_TEMPERATURE, 0),
-    /** 是否具备真实大模型能力：没配 Key 就是 false，AI 层会自动降级 */
+    /**
+     * 是否具备真实大模型能力：没配 Key 就是 false，AI 层会自动降级 */
     get enabled() {
       return Boolean(env.AI_API_KEY);
     },
     get visionEnabled() {
       return Boolean(env.AI_API_KEY && env.AI_VISION_MODEL);
     },
+    /**
+     * 单次对话的最大尝试次数（含首次）。
+     * ------------------------------------------------------------------
+     * 国赛改进项：线上观测到「模型偶发抖动 → 直接兜底」，导致智能容错命中率偏高。
+     * 抖动大多是 1~2 秒内可自愈的瞬态问题（上游 5xx / 连接重置），
+     * 多给一次带退避的重试就能显著降低兜底率，而用户感知到的仍是一次正常回答。
+     * 默认 3（首次 + 2 次重试）；想省钱可设 AI_MAX_ATTEMPTS=1。
+     */
+    maxAttempts: num(env.AI_MAX_ATTEMPTS, 3),
   },
 
   /** RAG / 缓存 / 限流 */
   ragTopK: num(env.RAG_TOP_K, 6),
   aiCacheEnabled: bool(env.AI_CACHE_ENABLED, true),
+  /**
+   * 语义缓存 TTL（分钟），默认 90。
+   * 原来 30 分钟：演示时反复切换页面/重开计划页容易穿透缓存重新打模型，
+   * 既慢又更容易命中上游抖动。90 分钟对「同一用户同一画像」这个粒度是安全的
+   * （画像一变 key 就变，不会拿到过期结果）。
+   */
+  aiCacheTtlMs: num(env.AI_CACHE_TTL_MIN, 90) * 60 * 1000,
+  aiCacheMaxSize: num(env.AI_CACHE_MAX, 500),
   aiRateLimitPerMin: num(env.AI_RATE_LIMIT_PER_MIN, 20),
 
   /**

@@ -185,6 +185,9 @@ export const api = {
   // ---------------- 仪表盘 ----------------
   overview: () => http.get('/api/dashboard/overview'),
 
+  // ---------------- 平台元信息（技术架构 / 创新点页用，数字全部来自后端真实统计） ----------------
+  architecture: () => http.get('/api/meta/architecture'),
+
   // ---------------- AI
   aiStatus: () => http.get('/api/ai/status'),
   aiStats: () => http.get('/api/ai/stats'),
@@ -205,7 +208,7 @@ export const api = {
  * @param {{onDelta:Function, onDone:Function, onError:Function, onMeta:Function}} handlers
  * @returns {Promise<void>}
  */
-export async function streamCoach(question, { onDelta, onDone, onError, onMeta } = {}) {
+export async function streamCoach(question, { onDelta, onDone, onError, onMeta, onRag } = {}) {
   const token = tokenStore.get();
   const response = await fetch('/api/ai/coach', {
     method: 'POST',
@@ -260,6 +263,14 @@ export async function streamCoach(question, { onDelta, onDone, onError, onMeta }
       if (event === 'delta') onDelta?.(payload.text, payload.type);
       else if (event === 'meta') onMeta?.(payload);
       else if (event === 'done') onDone?.(payload);
+      /**
+       * `rag` 事件：后端在「检索刚完成、还没开始生成」时就推一条，
+       * 内容是本轮 Agent 的检索诊断（查询扩展规则、命中的指南与 BM25 分数、注入上下文字数）。
+       * 后端早就发了，前端原来只处理 meta/delta/done 把它丢了 ——
+       * 国赛改进项 P2-⑩「教练对话补 Agent 思考过程」就是把它接住并展示出来。
+       * 兼容性：老客户端不注册 onRag 也不受影响（这里只是多一个分支）。
+       */
+      else if (event === 'rag') onRag?.(payload);
       else if (event === 'error') onError?.(payload.message);
     }
   }

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 仪表盘路由（首页数据聚合）
  * ---------------------------------------------------------------------------
  * GET /api/dashboard/overview
@@ -67,6 +67,17 @@ router.get(
     const { tips } = quickSuggestions(uid);
 
     // ---------- 目标完成度
+    /**
+     * 超额完成的表述（国赛改进项 P1-⑥）
+     * -------------------------------------------------------------------
+     * 原来直接 `current / target` 且封顶 100%，于是会出现「本周训练天数 5 / 4 天 → 100%」
+     * 「今日运动时长 60 / 30 分钟 → 100%」这种读起来很别扭的组合：
+     * 分子比分母大，进度却停在 100%，用户不知道到底是达标还是数据错了。
+     * 现在每个目标多带三个字段，前端据此换一种说法：
+     *   · rate     交给进度条用，仍然封顶 100（进度条不能溢出）
+     *   · rawRate  真实达成率（可 >100），用于配色与「超额」判断
+     *   · exceed   超出量（current - target，未超出为 0）
+     */
     const intakeKcal = Math.round(todayDiet.k || 0);
     const goals = [
       {
@@ -79,7 +90,19 @@ router.get(
       { key: 'kcalIn', label: '今日饮食摄入', current: intakeKcal, target: metrics.targetCalories, unit: 'kcal' },
       { key: 'minutes', label: '今日运动时长', current: todayMinutes, target: 30, unit: '分钟' },
       { key: 'weekDays', label: '本周训练天数', current: weekDays, target: profile.daysPerWeek, unit: '天' },
-    ].map((g) => ({ ...g, rate: Math.min(100, Math.round((g.current / (g.target || 1)) * 100)) }));
+    ].map((g) => {
+      const target = g.target || 1;
+      const rawRate = Math.round((g.current / target) * 100);
+      const exceed = g.current > g.target ? Number((g.current - g.target).toFixed(1)) : 0;
+      return {
+        ...g,
+        rate: Math.min(100, rawRate),
+        rawRate,
+        exceed,
+        /** 一句话结论：达标了说「已达标」，没达标说还差多少 */
+        conclusion: exceed > 0 ? `已达标 · 超出 ${exceed} ${g.unit}` : `还差 ${Math.max(0, Number((g.target - g.current).toFixed(1)))} ${g.unit}`,
+      };
+    });
 
     return ok(res, {
       date: t,

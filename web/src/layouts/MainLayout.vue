@@ -9,7 +9,7 @@
     <!-- ============ 侧边栏（桌面端） ============ -->
     <aside class="sidebar">
       <div class="logo">
-        <div class="logo-mark">💪</div>
+        <div class="logo-mark"><AppIcon name="dumbbell" :size="21" /></div>
         <div class="logo-text">
           <div class="logo-title">智练 SmartFit</div>
           <div class="logo-sub">AI 健康运动管理平台</div>
@@ -40,7 +40,7 @@
     <el-drawer v-model="navOpen" direction="ltr" size="248px" :with-header="false" class="nav-drawer">
       <div class="drawer-body">
         <div class="logo">
-          <div class="logo-mark">💪</div>
+          <div class="logo-mark"><AppIcon name="dumbbell" :size="21" /></div>
           <div class="logo-text">
             <div class="logo-title">智练 SmartFit</div>
             <div class="logo-sub">AI 健康运动管理平台</div>
@@ -85,7 +85,7 @@
 
         <div class="topbar-right">
           <div class="streak" v-if="streak > 0">
-            🔥 连续打卡 <b>{{ streak }}</b> 天
+            <AppIcon name="flame" :size="13" /> 连续打卡 <b>{{ streak }}</b> 天
           </div>
           <el-dropdown trigger="click" @command="onCommand">
             <div class="user-chip">
@@ -119,6 +119,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useUserStore } from '@/stores/user';
 import { api } from '@/api';
+// 内联 SVG 图标：与「emoji 在无字体的投影电脑上会变方框」这个省赛验收问题对应，
+// 详见 components/AppIcon.vue 顶部说明
+import AppIcon from '@/components/AppIcon.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -330,6 +333,9 @@ onMounted(async () => {
   gap: 16px;
 }
 .streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12.5px;
   color: var(--text-2);
   background: #fff7ed;

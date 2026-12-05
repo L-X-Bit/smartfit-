@@ -58,8 +58,8 @@
       <!-- 排序 + 话题 -->
       <div class="filter-bar">
         <el-radio-group v-model="sort" size="small" @change="loadPosts">
-          <el-radio-button value="hot">🔥 热门</el-radio-button>
-          <el-radio-button value="new">🕐 最新</el-radio-button>
+          <el-radio-button value="hot"><AppIcon name="flame" :size="13" /> 热门</el-radio-button>
+          <el-radio-button value="new"><AppIcon name="clock" :size="13" /> 最新</el-radio-button>
         </el-radio-group>
 
         <div class="topic-tags">
@@ -83,7 +83,7 @@
             <el-avatar :size="36" :src="post.author.avatar || undefined">{{ post.author.nickname.slice(0, 1) }}</el-avatar>
             <div class="post-author">
               <div class="name">{{ post.author.nickname }}</div>
-              <div class="time">{{ dayjsLike.formatTime(post.createdAt) }}</div>
+              <div class="time">{{ dayjsLike.formatFriendly(post.createdAt) }}</div>
             </div>
             <el-tag v-if="post.topic" size="small" effect="plain" class="post-topic">#{{ post.topic }}</el-tag>
             <el-popconfirm v-if="post.author.id === store.user?.id" title="删除这条动态？" @confirm="removePost(post.id)">
@@ -97,7 +97,7 @@
 
           <!-- 关联打卡数据卡片 -->
           <div v-if="post.workout" class="workout-card">
-            <span class="wc-icon">🏃</span>
+            <span class="wc-icon"><AppIcon name="run" :size="18" /></span>
             <div>
               <div class="wc-name">{{ post.workout.exerciseName }}</div>
               <div class="wc-meta">{{ Math.round(post.workout.durationMin) }} 分钟 · 消耗 {{ post.workout.calories }} kcal</div>
@@ -147,7 +147,7 @@
     <!-- ==================== 右侧：排行榜 + 话题 ==================== -->
     <div class="side">
       <div class="card">
-        <div class="card-title"><span>🏆 本周打卡榜</span></div>
+        <div class="card-title"><span><AppIcon name="trophy" :size="15" /> 本周打卡榜</span></div>
         <div class="rank-list">
           <div v-for="r in leaderboard" :key="r.id" class="rank-item">
             <span class="rank-no" :class="`n${r.rank}`">{{ r.rank }}</span>
@@ -180,6 +180,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { Picture, Delete, Star, ChatDotRound } from '@element-plus/icons-vue';
 import dayjsLike from '@/utils/date';
+import AppIcon from '@/components/AppIcon.vue';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
 
@@ -460,7 +461,9 @@ onMounted(async () => {
   margin-bottom: 12px;
 }
 .wc-icon {
-  font-size: 22px;
+  display: flex;
+  align-items: center;
+  color: #059669;
 }
 .wc-name {
   font-size: 13px;

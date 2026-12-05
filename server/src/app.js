@@ -28,6 +28,7 @@ import ragRoutes from './modules/rag/routes.js';
 import foodScanRoutes from './modules/foodscan/routes.js';
 import deviceRoutes from './modules/devices/routes.js';
 import syncRoutes from './modules/sync/routes.js';
+import metaRoutes from './modules/meta/routes.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -116,6 +117,8 @@ export function createApp() {
   app.use('/api/devices', deviceRoutes);
   // 自动同步（同步令牌 + 快捷指令 / 脚本推送，免导出免上传）
   app.use('/api/sync', syncRoutes);
+  // 平台元信息（技术架构 / 创新点页面的真实数据源）
+  app.use('/api/meta', metaRoutes);
 
   // 7) 生产模式下托管前端构建产物（npm run build 后 dist 目录）
   //    前端路由使用 history 模式，因此非 /api 开头的 GET 请求都回落到 index.html
@@ -132,7 +135,25 @@ export function createApp() {
       express.static(path.join(webDist, 'assets'), { maxAge: '1y', immutable: true }),
     );
     app.use(express.static(webDist, { maxAge: 0, etag: true }));
-    app.get(/^\/(?!api|uploads).*/, (req, res) => res.sendFile(path.join(webDist, 'index.html')));
+
+    /**
+     * history 模式回落（SPA fallback）
+     * ------------------------------------------------------------------
+     * 只有**看起来像页面路由**的 GET 才回落到 index.html。
+     * 踩过的坑（省赛线上验收报告「source map 泄露」就是它引起的误报）：
+     * 原来写的是 `app.get(/^\/(?!api|uploads).* /)`，对任何非 api 路径都回 index.html，
+     * 于是 `/assets/index-abc123.js.map`（文件根本不存在）也返回 200 + 一坨 HTML。
+     * 扫描工具只看状态码 200，就把这个当成「生产环境泄露了 source map」。
+     * 正确做法：带扩展名的静态资源请求（.js/.css/.map/.png…）一律走下一条 404 中间件，
+     * 让「不存在就是 404」，既符合 HTTP 语义，也避免安全扫描误判。
+     */
+    const looksLikePage = (p) => !path.extname(p) && !p.startsWith('/assets/');
+    app.get(/^\/(?!api|uploads).*/, (req, res, next) => {
+      if (!looksLikePage(req.path)) return next();
+      // index.html 必须不缓存，否则用户会一直拿到旧版本的资源引用
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      return res.sendFile(path.join(webDist, 'index.html'));
+    });
     console.log('[静态资源] 已托管前端构建产物：', webDist);
   }
 

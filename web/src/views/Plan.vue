@@ -107,7 +107,7 @@
 
       <!-- RAG 引用来源：让「AI 的依据」看得见 -->
       <div v-if="ragRefs.length" class="refs">
-        <div class="refs-title">📚 本次生成引用的知识库条目（RAG）</div>
+        <div class="refs-title"><AppIcon name="book" :size="14" /> 本次生成引用的知识库条目（RAG）</div>
         <div class="refs-list">
           <el-tag v-for="r in ragRefs.slice(0, 14)" :key="r.id" size="small" :type="refTagType(r.type)" effect="plain">
             {{ r.title }}
@@ -116,10 +116,10 @@
       </div>
 
       <div v-if="aiMeta.validationErrors?.length" class="warn-box">
-        ⚠️ 校验提示：{{ aiMeta.validationErrors.join('；') }}
+        <AppIcon name="warn" :size="13" /> 校验提示：{{ aiMeta.validationErrors.join('；') }}
       </div>
       <div v-if="aiMeta.audit?.notes?.length" class="warn-box">
-        🛡️ 安全审核：{{ aiMeta.audit.notes.join('；') }}
+        <AppIcon name="shield" :size="13" /> 安全审核：{{ aiMeta.audit.notes.join('；') }}
       </div>
     </div>
 
@@ -136,7 +136,7 @@
         <el-collapse-item name="s">
           <template #title>
             <span class="ps-head">
-              <span class="ps-title">📋 方案说明与饮食建议</span>
+              <span class="ps-title"><AppIcon name="clipboard" :size="14" /> 方案说明与饮食建议</span>
               <span class="ps-sub">展开查看</span>
             </span>
           </template>
@@ -167,7 +167,7 @@
                       <span v-if="item.duration_min"> · {{ item.duration_min }} 分钟</span>
                       <span v-if="item.target_group" class="item-group">{{ item.target_group }}</span>
                     </div>
-                    <div v-if="item.note" class="item-note">💡 {{ item.note }}</div>
+                    <div v-if="item.note" class="item-note"><AppIcon name="bulb" :size="12" /> {{ item.note }}</div>
                   </div>
                 </div>
               </div>
@@ -222,6 +222,7 @@ import { ElMessage } from 'element-plus';
 import { MagicStick } from '@element-plus/icons-vue';
 import { api } from '@/api';
 import { useUserStore } from '@/stores/user';
+import AppIcon from '@/components/AppIcon.vue';
 
 const store = useUserStore();
 
