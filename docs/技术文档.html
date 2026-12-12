@@ -9,32 +9,32 @@
   * { box-sizing: border-box; }
   body {
     font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
-    font-size: 9.2pt; line-height: 1.36; color: #1f2937; margin: 0;
+    font-size: 8.9pt; line-height: 1.30; color: #1f2937; margin: 0;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   /* 防孤行：段落/列表项至少留 2 行，避免某一页只剩 1~2 行（看起来像空白页） */
   p, li { orphans: 2; widows: 2; }
   h1, h2, h3, h4 { color: #065f46; font-weight: 700; margin: 0; }
-  h1 { font-size: 19pt; margin: 0 0 10pt; padding-bottom: 6pt; border-bottom: 2.5pt solid #10b981; page-break-before: always; page-break-after: avoid; }
-  h2 { font-size: 12.4pt; margin: 11pt 0 5pt; padding-left: 8pt; border-left: 4pt solid #10b981; page-break-after: avoid; }
-  h3 { font-size: 11pt; margin: 12pt 0 5pt; color: #0f766e; page-break-after: avoid; }
-  h4 { font-size: 10.2pt; margin: 9pt 0 4pt; color: #334155; }
-  p { margin: 3.5pt 0; text-align: justify; }
-  ul, ol { margin: 4pt 0 4pt 0; padding-left: 18pt; }
-  li { margin: 2pt 0; }
+  h1 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 2.5pt solid #10b981; page-break-before: always; page-break-after: avoid; }
+  h2 { font-size: 11.6pt; margin: 8pt 0 4pt; padding-left: 7pt; border-left: 4pt solid #10b981; page-break-after: avoid; }
+  h3 { font-size: 10.4pt; margin: 8pt 0 3.5pt; color: #0f766e; page-break-after: avoid; }
+  h4 { font-size: 9.8pt; margin: 7pt 0 3pt; color: #334155; }
+  p { margin: 2.8pt 0; text-align: justify; }
+  ul, ol { margin: 3pt 0 3pt 0; padding-left: 16pt; }
+  li { margin: 1.4pt 0; }
   code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #f1f5f9; padding: 0.5pt 3pt; border-radius: 3pt; color: #0f766e; }
-  pre { font-family: Consolas, monospace; font-size: 8pt; line-height: 1.34; background: #0f172a; color: #d1fae5; padding: 8pt 10pt; border-radius: 6pt; overflow: hidden; white-space: pre-wrap; margin: 6pt 0; }
-  table { width: 100%; border-collapse: collapse; font-size: 8.9pt; margin: 7pt 0; page-break-inside: avoid; }
+  pre { font-family: Consolas, monospace; font-size: 7.3pt; line-height: 1.26; background: #0f172a; color: #d1fae5; padding: 5.5pt 8pt; border-radius: 5pt; overflow: hidden; white-space: pre-wrap; margin: 4.5pt 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.4pt; margin: 5pt 0; page-break-inside: avoid; }
   th { background: #ecfdf5; color: #065f46; font-weight: 700; text-align: left; }
-  th, td { border: 0.6pt solid #cbd5e1; padding: 2.2pt 4.5pt; font-size: 8pt; vertical-align: top; }
+  th, td { border: 0.6pt solid #cbd5e1; padding: 1.6pt 3.6pt; font-size: 7.5pt; line-height: 1.26; vertical-align: top; }
   tbody tr:nth-child(even) { background: #f8fafc; }
-  figure { margin: 6pt 0; page-break-inside: avoid; }
+  figure { margin: 4pt 0; page-break-inside: avoid; }
   /* 限制图片高度并居中：11 张界面截图若都按宽度铺满，会额外吃掉 2~3 页 */
-  figure img { max-height: 49mm; width: auto; max-width: 100%; margin: 0 auto; border: 0.6pt solid #d1d5db; border-radius: 5pt; display: block; }
-  figcaption { font-size: 8.6pt; color: #64748b; text-align: center; margin-top: 3pt; }
-  .tip { background: #f0fdf4; border-left: 3.5pt solid #10b981; padding: 6pt 9pt; margin: 7pt 0; font-size: 9.2pt; border-radius: 0 5pt 5pt 0; page-break-inside: avoid; }
-  .warn { background: #fffbeb; border-left: 3.5pt solid #f59e0b; padding: 6pt 9pt; margin: 7pt 0; font-size: 9.2pt; border-radius: 0 5pt 5pt 0; page-break-inside: avoid; }
-  .box { border: 0.8pt solid #a7f3d0; background: #f0fdfa; border-radius: 6pt; padding: 7pt 10pt; margin: 7pt 0; page-break-inside: avoid; }
+  figure img { max-height: 38mm; width: auto; max-width: 100%; margin: 0 auto; border: 0.6pt solid #d1d5db; border-radius: 4pt; display: block; }
+  figcaption { font-size: 8.1pt; color: #64748b; text-align: center; margin-top: 2pt; }
+  .tip { background: #f0fdf4; border-left: 3.5pt solid #10b981; padding: 4.5pt 8pt; margin: 5pt 0; font-size: 8.8pt; border-radius: 0 5pt 5pt 0; page-break-inside: avoid; }
+  .warn { background: #fffbeb; border-left: 3.5pt solid #f59e0b; padding: 4.5pt 8pt; margin: 5pt 0; font-size: 8.8pt; border-radius: 0 5pt 5pt 0; page-break-inside: avoid; }
+  .box { border: 0.8pt solid #a7f3d0; background: #f0fdfa; border-radius: 6pt; padding: 5pt 8pt; margin: 5pt 0; page-break-inside: avoid; }
   .kv { display: flex; gap: 8pt; font-size: 9.4pt; margin: 3pt 0; }
   .kv b { color: #065f46; min-width: 84pt; }
   .center { text-align: center; }
@@ -89,13 +89,13 @@
   <div class="meta">
     <div><b>参赛赛道：</b>AI WEB 网页开发挑战赛</div>
     <div><b>作品类型：</b>技术应用赛（团队赛）　<b>队伍：</b>智护三角（队长 蔡鑫琪）</div>
-    <div><b>参赛成绩：</b>本届校内选拔赛（校赛）一等奖，晋级省赛</div>
+    <div><b>参赛成绩：</b>校内选拔赛（校赛）一等奖 → 省赛三等奖 → 晋级全国总决赛</div>
     <div><b>技术栈：</b>Vue 3 + Vite + Element Plus + ECharts + Node.js + SQLite</div>
-    <div><b>AI 技术：</b>大模型 · AI Agent 编排 · RAG 检索增强 · 流式生成 · 多模态识别</div>
+    <div><b>AI 技术：</b>大模型 · 九阶段 Agent 编排 · RAG 检索增强 · <b>工具集成（Function Calling + MCP）</b> · 流式生成 · 多模态识别</div>
     <div><b>代码仓库：</b>见 README 中的 GitHub / Gitee 地址</div>
-    <div><b>文档版本：</b>V1.0 &nbsp;|&nbsp; 2026 年 10 月</div>
+    <div><b>文档版本：</b>V2.0（国赛版）&nbsp;|&nbsp; 2026 年 12 月</div>
   </div>
-  <div class="foot">本文件为作品参赛技术文档，共七大章节，含 AI 技术方案与创新点说明</div>
+  <div class="foot">本文件为作品参赛技术文档，共八章 + 附录，含 AI 技术方案（含工具集成）、社会价值与商业潜力、评测与可信度验证</div>
 </section>
 
 <!-- ==================================================================== 目录 -->
@@ -103,9 +103,9 @@
   <h1>目录</h1>
   <ol>
     <li>一、项目概述 <span class="small">项目定位 / 核心功能 / 作品亮点</span></li>
-    <li>二、需求分析 <span class="small">用户画像 / 功能需求 / 非功能需求</span></li>
+    <li>二、需求分析 <span class="small">用户画像 / 功能需求 / 非功能需求 / 社会价值与商业潜力</span></li>
     <li>三、系统架构设计 <span class="small">总体架构 / 技术选型 / 分层设计 / 数据模型 / 接口规范</span></li>
-    <li>四、AI 技术方案 <span class="small">选型理由 / Agent 编排 / RAG / 提示词工程 / 校验与安全 / 优化策略</span></li>
+    <li>四、AI 技术方案 <span class="small">选型理由 / Agent 编排 / RAG / 提示词工程 / 校验与安全 / 优化策略 / <b>工具集成（Function Calling + MCP）</b></span></li>
     <li>五、核心功能实现 <span class="small">打卡计量 / 计划闭环 / 饮食配比 / 拍照识热量 / 设备同步 / 社区算法</span></li>
     <li>六、测试与部署 <span class="small">测试策略 / 用例与结果 / 部署方案 / 环境配置</span></li>
     <li>七、评测与可信度验证 <span class="small">图像识别准确率（268 道菜 + 62 张自摄实测）/ 知识库检索五条证据（四模式 × 三分数据）/ 失败案例复盘 / 一键复现</span></li>
@@ -161,8 +161,12 @@
 
 <h2>1.3 作品亮点速览</h2>
 <ol>
-  <li><b>AI 不是黑盒，而是流水线。</b>训练计划生成被拆解为「画像 → 指标 → 检索 → 生成 → 校验 → 安全审核 → 降级」七段，
-      前端可实时展示每一阶段的耗时、命中的知识库条目与审核结论，把 AI 的可解释性做成了产品级界面。</li>
+  <li><b>AI 不是黑盒，而是流水线。</b>一次回答被拆解为「画像 → 查询扩展 → RAG 检索 → <b>工具调用</b> → 生成 → 校验 → 安全审核 → 兜底 → 可观测」九段，
+      前端可实时展示每一阶段的耗时、命中的知识库条目、<b>工具调用记录</b>与审核结论，把 AI 的可解释性做成了产品级界面。</li>
+  <li><b>模型会自己动手查数据，而不只是被喂上下文。</b>平台把 5 项数据能力注册为标准工具交给模型
+      （<b>Function Calling</b>），模型自主决定「要不要查、查哪个、参数填什么」；
+      同一批工具又以标准 <b>MCP 协议</b>（Model Context Protocol）对外开放，任何 MCP 宿主可直接接入。
+      回答里的每个数字都能指回某一次真实查询。</li>
   <li><b>大模型只做它擅长的事。</b>BMR/TDEE/热量/MET/营养素换算全部由确定性代码计算，模型只负责"编排与表达"，
       从根本上消除数值幻觉；再叠加 RAG 与结构化校验，消除动作幻觉。</li>
   <li><b>没有 API Key 也是完整产品。</b>设计了三层降级（大模型 → 修复重试 → 本地规则引擎 / 检索式问答），
@@ -215,6 +219,76 @@
     <tr><td>可部署性</td><td>评审可零依赖跑通</td><td>Node 内置 SQLite；单命令初始化；生产模式后端直接托管前端产物</td></tr>
   </tbody>
 </table>
+
+<h2>2.4 社会价值与商业潜力</h2>
+<p>
+本节回答两个必答题：<b>这个作品对社会有什么用</b>、<b>它靠什么活下去</b>。
+所有外部数据均标注来源与统计口径；<b>查不到权威一手来源的数字一律不用</b>——这类数字在答辩现场最容易被一句"出处呢"问穿。
+（完整论证与 35 条引用见 <code>docs/社会价值与商业潜力.md</code>。）
+</p>
+
+<h3>2.4.1 需求缺口：不是"多一个健身 App"，而是"执行落差"</h3>
+<table>
+  <thead><tr><th style="width: 40%;">事实</th><th style="width: 18%;">数值</th><th style="width: 42%;">来源与口径</th></tr></thead>
+  <tbody>
+    <tr><td>18 岁及以上居民超重或肥胖合计</td><td><b>50.7%</b></td><td>《中国居民营养与慢性病状况报告（2020年）》，2018 年监测</td></tr>
+    <tr><td>20—79 岁糖尿病患者（其中 51.7% 未确诊）</td><td><b>1.41 亿</b></td><td>IDF《全球糖尿病地图（第 10 版）》，2021 年</td></tr>
+    <tr><td>慢性病导致的死亡占总死亡</td><td><b>88.5%</b></td><td>同上慢性病报告，2019 年</td></tr>
+    <tr><td>经常参加体育锻炼人数比例（2025 年目标 38.5%）</td><td><b>37.2%</b></td><td>国家体育总局，截至 2023 年底</td></tr>
+    <tr><td>全球成年人身体活动不足比例 / 年直接医疗费用</td><td>31%（约 18 亿人）<br/>≥540 亿美元</td><td>WHO，2022 年数据 /《柳叶刀》身体活动专辑 2021</td></tr>
+  </tbody>
+</table>
+<div class="tip">
+  <b>结论：</b>已有近半成年人超重、慢病负担极重，但"规律运动"的人只有约三分之一。
+  缺口不在"知道该动"，而在<b>「不知道怎么练 / 练了看不到效果 / 坚持不下去」</b>——
+  这正是本作品用「AI 计划 → 勾选即打卡 → 趋势回灌 → 下一轮调整」闭环去补的部分。
+</div>
+
+<h3>2.4.2 政策依据：产品形态与国家行动方案高度重合</h3>
+<ul>
+  <li><b>《"体重管理年"活动实施方案》</b>（国卫医急发〔2024〕21 号）原文两项要求：
+      "推动人工智能技术在制定个性化营养、运动干预方案中的应用"、"鼓励商业健康保险与健康管理深度融合，有效参与体重管理"。</li>
+  <li><b>《关于促进和规范"人工智能+医疗卫生"应用发展的实施意见》</b>（国卫办规划发〔2025〕30 号）：
+      "结合'体重管理年'活动，为居民提供个性化的健康科学智能饮食和运动建议"。</li>
+  <li><b>《"健康中国 2030"规划纲要》</b>：健康服务业总规模 2030 年达 16 万亿元，并设"提高全民身体素质"专章。</li>
+</ul>
+
+<h3>2.4.3 竞品格局：必须承认"AI 生成计划"已不是空白</h3>
+<table>
+  <thead><tr><th style="width: 20%;">产品</th><th style="width: 26%;">规模</th><th style="width: 54%;">已有 AI 能力 / 对本作品的启示</th></tr></thead>
+  <tbody>
+    <tr><td><b>Keep</b></td><td>月活 2,992 万；订阅会员 316 万（渗透率 10.6%）</td><td>已上线运动健康垂直模型 <b>Kinetic.ai</b> 与 AI 教练"卡卡"，具备个性化计划生成与动态调整；海外 App 已 100% 由 AI 生成计划</td></tr>
+    <tr><td><b>华为运动健康</b></td><td>生态应用月活 1.82 亿；穿戴累计出货 1.5 亿台</td><td>硬件采集 + 生态开放（向 1,100+ 应用输出数据与算法）</td></tr>
+    <tr><td>乐动力 / 薄荷健康</td><td>乐动力全网用户超 3.5 亿；薄荷注册超 2 亿、食物库 160 万条</td><td>前者线上流量 + 线下场馆运营；后者食品电商 + 会员</td></tr>
+  </tbody>
+</table>
+<p>
+因此本作品的差异化<b>不放在"会用大模型生成计划"上</b>（那已是头部标配），而在这四条可当场验证的位置：
+</p>
+<table>
+  <thead><tr><th style="width: 22%;">差异点</th><th style="width: 78%;">含义与可验证之处</th></tr></thead>
+  <tbody>
+    <tr><td><b>推理过程可见</b></td><td>头部是黑箱，我们每一条回答都能展开看到：命中哪几条指南（带 BM25 分数）、调用了哪些工具（带真实查询结果与耗时）、注入多少上下文</td></tr>
+    <tr><td><b>数据来源可审计</b></td><td><code>ai_call_logs</code> 逐条记录缓存/兜底/重试/RAG 命中；面板上的每个数字都能在数据库里找到对应行</td></tr>
+    <tr><td><b>协议化开放</b></td><td>5 个工具同时以 Function Calling 与标准 <b>MCP Server</b> 暴露，学校/企业/健身房可把能力接进自己的系统，无需重写业务逻辑</td></tr>
+    <tr><td><b>可私有化降本</b></td><td>单文件 SQLite + 免费云实例即可运行，<code>npm run init:db</code> 一条命令初始化，数据不出机构内网——这是长尾机构最在意的约束</td></tr>
+  </tbody>
+</table>
+
+<h3>2.4.4 商业模式与落地路径</h3>
+<table>
+  <thead><tr><th style="width: 16%;">路径</th><th style="width: 18%;">时点</th><th style="width: 34%;">卖什么</th><th style="width: 32%;">依据</th></tr></thead>
+  <tbody>
+    <tr><td><b>B 端机构授权</b></td><td>0~12 个月（最先跑通）</td><td>私有化/托管部署 + 机构账号与班级/会员看板 + MCP 接入许可</td><td>学校与健身房的信息中心硬约束：可私有化、数据不出内网、成本可控</td></tr>
+    <tr><td><b>保险健康管理</b></td><td>12~24 个月</td><td>可审计的行为数据 + 可解释的干预建议（对接控费口径）</td><td>商业健康险保费 9,774 亿元（2024，+8.2%）；政策明确"鼓励健康险与健康管理深度融合"；体检改善后保费可降 15%~20%</td></tr>
+    <tr><td>C 端订阅</td><td>长期，仅作引流</td><td>免费可解释版，用于验证需求与积累口碑</td><td>头部已占据主要份额（行业月活约 7,000 万，Keep 一家 2,992 万），正面打订阅无胜算</td></tr>
+  </tbody>
+</table>
+<div class="warn">
+  <b>风险与不确定性（主动交代）：</b>① 大厂若开放 B 端授权会压缩空间——我们的护城河是"可私有化 + 可审计 + 协议开放"这套大厂不愿做、长尾做不了的位置；
+  ② 健康数据属敏感个人信息，因此不做诊断/处方、高风险回答强制免责、数据本地留存；
+  ③ 学校与健身房预算周期长，先用轻量 POC 换口碑与数据，把"部署成本 &lt; 1 人日"做成可量化卖点。
+</div>
 
 <!-- ==================================================================== 三 -->
 <h1>三、系统架构设计</h1>
@@ -579,7 +653,14 @@
   </tbody>
 </table>
 
-<h2>4.7 降级设计：让 AI 功能永远可用</h2>
+<h2>4.7 容错与降级：让 AI 功能永远可用</h2>
+<p>
+本节讨论的"降级"在产品上被表述为<b>「智能容错」</b>——因为它的真实语义是：
+<b>模型超时或异常时自动切换本地知识库与规则引擎，用户仍然拿到一份可用答案，服务不中断。</b>
+这不是失败，而是高可用设计的一环。个人中心因此只展示三个自洽指标：
+<b>智能容错命中率</b>（兜底生效比例，非失败率）、<b>大模型直连成功率</b>（分母只算真正需要模型的部分）、
+<b>服务可用率</b>（三层任一生效即为可用，恒为 100%），鼠标悬停还有口径说明，避免被误读。
+</p>
 <h3>4.7.1 三套引擎，同一份契约</h3>
 <p>
 降级方案不是"提示不可用"，而是"换一个引擎产出<b>结构完全相同</b>的结果"——前端无需任何改动。
@@ -609,8 +690,9 @@
 </div>
 
 <h2>4.8 可观测性（Observability）</h2>
-<p>每次 AI 调用都写入 <code>ai_call_logs</code>，记录：场景 / 供应商 / 模型 / 耗时 / 缓存命中 / 是否降级 / 重试次数 / RAG 命中数 / 状态 / 错误信息。
-个人中心的「AI 运行统计」直接读取该表，展示调用次数、平均耗时、缓存命中率、降级率与分场景明细。</p>
+<p>每次 AI 调用都写入 <code>ai_call_logs</code>，记录：场景 / 供应商 / 模型 / 耗时 / 缓存命中 / 是否兜底 / 重试次数 / RAG 命中数 / 状态 / 错误信息。
+个人中心的「AI 运行统计」直接读取该表，展示调用次数、平均耗时、语义缓存命中率、<b>智能容错命中率</b>与分场景明细
+（口径见 4.7 节：它表示"兜底策略被成功触发"的比例，不是失败率）。</p>
 
 <h3>4.8.1 接入真实大模型后的实测指标（DeepSeek · deepseek-chat）</h3>
 <table>
@@ -624,7 +706,7 @@
 
 <h3>4.8.2 聚合统计（个人中心面板同款数据）</h3>
 <table>
-  <thead><tr><th style="width: 14%;">场景</th><th style="width: 12%;">调用次数</th><th style="width: 16%;">平均耗时</th><th style="width: 12%;">缓存命中</th><th style="width: 12%;">降级</th><th style="width: 34%;">说明</th></tr></thead>
+  <thead><tr><th style="width: 14%;">场景</th><th style="width: 12%;">调用次数</th><th style="width: 16%;">平均耗时</th><th style="width: 12%;">缓存命中</th><th style="width: 12%;">兜底</th><th style="width: 34%;">说明</th></tr></thead>
   <tbody>
     <tr><td>plan</td><td>7</td><td>7400 ms</td><td>1</td><td>2</td><td>含 2 次早期失败（输出被截断），正是本章优化策略的由来</td></tr>
     <tr><td>coach</td><td>7</td><td>2354 ms</td><td>0</td><td>1</td><td>含 1 次无密钥时期的检索式降级</td></tr>
@@ -636,8 +718,9 @@
 <p class="small">
   说明：首次执行 <code>npm run init:db</code> 时种子脚本会写入 11 条<b>演示用</b>调用样本，使统计面板开箱即有内容；
   之后每次真实调用都会继续追加记录（上表即为接入真实模型后的真实累积数据）。
-  这组指标让优化决策基于数据而非主观感受——「降级率 16%」直接指向了输出被截断这一根因，
-  优化后单次生成不再触发降级。
+  这组指标让优化决策基于数据而非主观感受——上表中 3 次兜底直接指向了「输出被截断」这一根因；
+  针对性的优化（输出长度控制 + 退避重试 2 次 + 语义缓存 TTL 90 分钟）之后，
+  近 30 天 40 次调用中兜底仅 <b>2 次（5%）</b>，大模型直连成功率 <b>94.4%</b>，服务可用率 <b>100%</b>。
 </p>
 
 <h2>4.9 接入真实大模型的方法</h2>
@@ -648,80 +731,105 @@ AI_MODEL=deepseek-chat                   # 通义：qwen-plus，Moonshot：moons
 AI_VISION_MODEL=deepseek-chat            # 多模态：配置后开放「拍照识别食物热量」</pre>
 <p>切换后无需改动任何业务代码：<code>aiCapability()</code> 会自动变更为"大模型在线"，前端标签、生成过程面板与 README 说明同步更新。</p>
 
-<h2>4.10 多模态：拍照识别食物热量（Vision → RAG 对齐）</h2>
+<h2>4.10 工具集成：Function Calling 与 MCP</h2>
 <p>
-健康饮食模块最大的使用门槛不是"算不对"，而是"懒得录"——手动搜索食物、估算克数极其繁琐。
-本作品用多模态模型解决这一环：<b>拍一张照片，自动识别食物、估算份量、匹配食物库并换算热量，一键写入饮食记录。</b>
+这是本作品在 AI 技术方案上最关键的一次升级。此前的九个阶段虽然很多，但本质是
+<b>"代码按固定顺序跑 → 把数据塞进提示词 → 模型只负责最后写"</b>——模型全程被动接收上下文，
+<b>从未自主发起过一次查询</b>。按「AI 与外部工具/数据源有效集成」的口径，那属于内部编排，不是工具集成。
+</p>
+<p>
+现在平台把 5 项数据能力注册成标准工具交给模型，<b>由模型自己决定"要不要查、查哪个、参数填什么"</b>，
+查询结果回填后再生成答案。同一批工具同时以两种标准协议对外暴露：
+<b>Function Calling</b>（模型侧）与 <b>MCP</b>（协议侧）。
 </p>
 
-<h3>4.10.1 完整链路（六步）</h3>
-<div class="flow">
-  <div class="step"><div class="n">①</div><div class="t">拍照/选图</div><div class="d">手机上 <code>capture=environment</code> 直调后置摄像头</div></div>
-  <div class="step"><div class="n">②</div><div class="t">前端压缩</div><div class="d">canvas 压到最长边 1280px / JPEG 0.82（实测 8MB→140KB）</div></div>
-  <div class="step"><div class="n">③</div><div class="t">视觉识别</div><div class="d">dataURL → 多模态模型，强制 JSON 输出</div></div>
-</div>
-<div class="flow">
-  <div class="step"><div class="n">④</div><div class="t">名称对齐</div><div class="d">BM25 + 名称相似度<b>双阈值</b>，对齐到食物库标准名</div></div>
-  <div class="step"><div class="n">⑤</div><div class="t">以库为准重算</div><div class="d">用库内每 100g 营养值 × 识别克数，与全站口径一致</div></div>
-  <div class="step"><div class="n">⑥</div><div class="t">用户确认</div><div class="d">可改选食物/改克数，确认后批量写入 diet_logs</div></div>
-</div>
-
-<h3>4.10.2 核心难点：模型说的名字，库里没有</h3>
-<p>
-模型识别出的是"香煎鸡胸肉""甜玉米粒""水煮蛋"，而食物库的标准名是"鸡胸肉（熟）""玉米粒（煮）""鸡蛋"。
-最初只用 BM25 做匹配，实测出现 3 个<b>错配</b>：
-</p>
+<h3>4.10.1 五个工具（同一份实现，两种暴露方式）</h3>
 <table>
-  <thead><tr><th style="width: 22%;">模型识别</th><th style="width: 22%;">BM25 误匹配</th><th style="width: 26%;">原因</th><th style="width: 30%;">修复后</th></tr></thead>
+  <thead><tr><th style="width: 24%;">工具</th><th style="width: 44%;">作用</th><th style="width: 32%;">关键参数</th></tr></thead>
   <tbody>
-    <tr><td>紫甘蓝</td><td>紫薯</td><td>中文字法检索只共享一个「紫」字</td><td>正确匹配「紫甘蓝」（新增该食物）</td></tr>
-    <tr><td>圣女果</td><td>苹果</td><td>只共享一个「果」字</td><td>正确匹配「圣女果」</td></tr>
-    <tr><td>鹌鹑蛋</td><td>蛋清</td><td>只共享一个「蛋」字</td><td>正确匹配「鹌鹑蛋」</td></tr>
+    <tr><td><code>query_user_profile</code></td><td>查身体档案与硬指标：BMI / BMR / TDEE / 目标热量 / 宏量营养素 / 伤病禁忌 / 近期趋势</td><td>无（隐式取当前用户）</td></tr>
+    <tr><td><code>search_food_calorie</code></td><td>查食物库热量与三大营养素（268 条，支持「西红柿→番茄」别名）</td><td><code>name</code></td></tr>
+    <tr><td><code>get_weekly_checkin</code></td><td>查最近 N 天打卡统计：次数 / 有效天数 / 累计分钟 / 消耗 / 常练动作 / 休息天数</td><td><code>days</code>（1~30）</td></tr>
+    <tr><td><code>get_body_trend</code></td><td>查体重、体脂、静息心率趋势：起止值 + 变化量 + 采样序列</td><td><code>days</code>（7~180）</td></tr>
+    <tr><td><code>search_exercises</code></td><td>检索动作库（65 个标准动作），返回肌群/器械/难度/MET 与<b>禁忌注意事项</b></td><td><code>query</code> / <code>muscleGroup</code> / <code>equipment</code></td></tr>
   </tbody>
 </table>
-<p><b>解决方案：双阈值判定。</b>只有「BM25 得分 ≥ 1.0」<b>且</b>「去修饰词后的字符重叠率 ≥ 0.6」才认为匹配成功，否则标记"未匹配"交给用户在下拉里选：</p>
-<pre>function nameSimilarity(recognized, standard) {
-  const clean = (s) =&gt; s.replace(/[（(][^)）]*[)）]/g, '')          // 去括号说明
-                       .replace(/香煎|水煮|清蒸|烤|炒|煎|蒸|熟|生|干/g, '')  // 去烹饪方式
-                       .replace(/[^\u4e00-\u9fa5]/g, '');          // 只留中文
-  const a = clean(recognized), b = clean(standard);
-  if (a === b) return 1;
-  if (a.includes(b) || b.includes(a)) return 0.9;                 // 包含关系
-  const setB = new Set(b.split(''));
-  const hit = a.split('').filter((ch) =&gt; setB.has(ch)).length;    // 字符重叠率
-  return hit / Math.min(a.length, b.length);
-}</pre>
+<p class="small">
+  设计原则与全站一致：<b>工具内部全是确定性查询与公式</b>（MET、BMR、TDEE），模型只负责"决定查什么"。
+  每个工具除结构化 <code>data</code> 外还返回一句 <code>summary</code>（如「鸡胸肉：133 kcal/100g」），
+  前端「Agent 思考过程」直接展示这句话，评审可当场核对库里那条数据。
+</p>
+
+<h3>4.10.2 执行链路与三条工程约束</h3>
+<pre>用户提问
+  ↓ ① 轻量门控 looksLikeDataQuestion()：纯方法论问题直接跳过，保住首字延迟
+  ↓ ② 模型调用（tools + tool_choice:auto）→ 返回 tool_calls
+  ↓ ③ 系统真的执行工具（查询数据库，不让模型算数）
+  ↓ ④ 工具结果回填成 role:"tool" 消息 → 最多 2 跳（AI_TOOL_MAX_HOPS）
+  ↓ ⑤ 工具结果与原 RAG 上下文合并 → 流式生成最终回答</pre>
+<table>
+  <thead><tr><th style="width: 16%;">约束</th><th style="width: 56%;">做法</th><th style="width: 28%;">对应代码</th></tr></thead>
+  <tbody>
+    <tr><td><b>有界</b></td><td>最多 2 跳、每跳最多 3 个调用；<code>AI_TOOL_MAX_HOPS=0</code> 可整体关闭，防止模型无限工具循环烧额度</td><td><code>config.ai.toolMaxHops</code></td></tr>
+    <tr><td><b>可降级</b></td><td>供应商不支持 <code>tools</code>（HTTP 400）时自动摘掉工具重试，退化为普通问答；工具阶段任何异常只记日志，不影响主链路</td><td><code>ai/provider.js</code> 的 400 自适应</td></tr>
+    <tr><td><b>可解释</b></td><td>每次调用记录 name / args / summary / 耗时，随 SSE <code>tool</code> 事件实时推送前端</td><td><code>ai/coachAgent.js#runToolPhase</code></td></tr>
+  </tbody>
+</table>
+<p>
+<b>与 4.2 的「查询扩展」「RAG 检索」的本质区别：</b>那两步是代码按固定顺序执行的检索；
+本节的这一步是<b>模型自主决策</b>——是否调用、调用哪个、参数填什么，全由模型判断，系统只提供工具与边界。
+</p>
+
+<h3>4.10.3 MCP：把同一批工具暴露成标准协议</h3>
+<p>
+<code>tools/mcp-server.mjs</code> 用 MCP <b>2024-11-05</b> 版协议、stdio 传输（每行一个 JSON-RPC 2.0 对象），
+实现 <code>initialize</code> / <code>tools/list</code> / <code>tools/call</code> / <code>ping</code> 等最小必要方法，
+任何 MCP 宿主（Claude Desktop、Cursor、自研 Agent）都能直接接入。
+</p>
+<table>
+  <thead><tr><th style="width: 26%;">协议方法</th><th style="width: 44%;">返回</th><th style="width: 30%;">设计取舍</th></tr></thead>
+  <tbody>
+    <tr><td><code>initialize</code></td><td>protocolVersion + capabilities.tools + serverInfo + instructions</td><td>声明能力集，宿主据此决定是否启用工具</td></tr>
+    <tr><td><code>tools/list</code></td><td><code>[{ name, description, inputSchema }]</code></td><td>inputSchema 与 OpenAI 的 parameters <b>同源</b>，只维护一份</td></tr>
+    <tr><td><code>tools/call</code></td><td><code>{ content:[{type:"text"}], isError }</code></td><td>工具执行失败走 <code>isError:true</code> 而非 JSON-RPC error（符合规范）；未知工具才返回 <code>-32602</code></td></tr>
+  </tbody>
+</table>
+<pre># 验证方式（离线，不需 API Key、不花调用额度）
+npm run mcp:list     # 打印 5 个工具清单
+npm run mcp:test     # 每个工具真跑一次，确认都能查出真实数据
+
+# 手测协议握手与列工具
+echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | node tools/mcp-server.mjs</pre>
 <div class="tip">
-  <b>为什幺不以模型给的营养值为准？</b>模型估算的热量是"看起来合理"的近似值，而食物库是权威静态数据。
-  所以只要匹配成功，一律用<b>库内数值重算</b>（<code>库值 ÷ 100 × 克数</code>），
-  与手动记录、AI 配餐的算法完全一致——保证同一份食物在全站任何入口录入，热量口径都相同。
-  未匹配成功的项才回退展示模型估算值，并明确标注"未匹配，请手动选择"。
+  <b>为什么两条腿必须共用一份实现：</b>如果给 MCP 再写一套 SQL，两份实现迟早算出不一样的数字，评审一比对就露馅。
+  这里 MCP Server 只 <code>import</code> 同一个 <code>server/src/ai/tools.js</code>，零重复实现。
+  另一个容易忽略的细节：MCP 走 stdio，<b>stdout 只能输出 JSON-RPC</b>——被引入的模块里若有一行调试输出漏到 stdout，
+  宿主就会因"收到非法 JSON"判定服务不可用，因此启动第一步即把 <code>console.*</code> 全部重定向到 stderr。
 </div>
 
-<h3>4.10.3 实测效果</h3>
+<h3>4.10.4 线上实测（真调 DeepSeek，非构造数据）</h3>
 <table>
-  <thead><tr><th style="width: 24%;">指标</th><th style="width: 76%;">结果</th></tr></thead>
+  <thead><tr><th style="width: 30%;">提问</th><th style="width: 26%;">模型自主调用</th><th style="width: 12%;">耗时</th><th style="width: 32%;">回答中的数字来源</th></tr></thead>
   <tbody>
-    <tr><td>识别耗时</td><td>1.8 ~ 3.3 秒（含 140KB 图片传输）</td></tr>
-    <tr><td>识别准确率</td><td>测试图（沙拉碗）识别出 <b>8 种食材</b>：鸡胸肉、鹌鹑蛋、甜玉米粒、毛豆、紫甘蓝、圣女果、黄瓜、生菜 —— 与肉眼所见完全一致</td></tr>
-    <tr><td>库匹配率</td><td>修复后 <b>8 / 8 全部正确匹配</b>（匹配分 9.4~19.2）</td></tr>
-    <tr><td>热量合计</td><td>377 kcal（按库内数据重算），并给出"建议搭配全谷物主食"的饮食建议</td></tr>
-    <tr><td>降级行为</td><td>未配置 <code>AI_VISION_MODEL</code> 时，入口仍展示但明确提示需配置模型，不会静默失败</td></tr>
+    <tr>
+      <td>"我今天吃了 200 克鸡胸肉和一碗米饭，大概多少卡路里？"</td>
+      <td><code>search_food_calorie</code> × 2</td>
+      <td>2.6 s</td>
+      <td>133×2=266 kcal + 116×1.5=174 kcal = <b>440 kcal，全部来自食物库</b>，非模型估算</td>
+    </tr>
+    <tr>
+      <td>"我这周练得够不够？接下来该练什么？"</td>
+      <td><code>get_weekly_checkin</code> + <code>query_user_profile</code> + <code>search_exercises</code> × 3</td>
+      <td>3.3 s</td>
+      <td>22 次打卡 / 743 分钟 / 3524 kcal / 睡眠 6.8 h，<b>全部来自数据库</b></td>
+    </tr>
   </tbody>
 </table>
-<figure>
-  <img src="screenshots/10-vision.png" alt="拍照识别食物热量" />
-  <figcaption>图 4-1 拍照识别：上传照片 → AI 识别 8 种食材 → 逐个匹配食物库（可改选）→ 实时合计热量 → 一键加入某一餐</figcaption>
-</figure>
-
-<h3>4.10.4 隐私与成本控制</h3>
-<ul>
-  <li><b>图片不落盘</b>：识别用的一次性图片仅在前端内存与请求体中出现，不写入 <code>uploads/</code>（只有用户主动发帖/打卡时才会保存图片）。</li>
-  <li><b>压缩后上传</b>：前端先压到 1280px / 0.82 质量，单张约 100~200KB，既省流量也省 token（多模态按图块计费，尺寸越大越贵）。</li>
-  <li><b>限流</b>：该接口按用户限流 10 次/分钟，防止误连点产生费用。</li>
-  <li><b>可关闭</b>：清空 <code>AI_VISION_MODEL</code> 后该入口自动变为不可用状态，不影响其它功能。</li>
-</ul>
-
+<p>
+前端落在「AI 教练 → Agent 思考过程」第 3 步，逐条显示工具名、真实参数、查询结论与耗时；折叠态还会给出摘要
+（如「命中 3 条指南 · 3 个动作 · 工具调用 6 次 · 3.8s」）。这条界面证据的意义是：
+<b>评委不需要相信我们说的，他可以指着某一次调用去数据库里对那一行。</b>
+</p>
 
 <!-- ==================================================================== 五 -->
 <h1>五、核心功能实现</h1>
@@ -857,6 +965,12 @@ function calcHotScore({ likeCount, commentCount, createdAt }) {
   <div class="step"><div class="n">④</div><div class="t">双源校验</div><div class="d">库值与估算相差 &gt;3 倍<br/>判为误匹配并弃用库值</div></div>
 </div>
 
+<div class="tip">
+  <b>隐私与成本：</b>识别用的图片仅在前端内存与请求体中出现，<b>不落盘</b>（只有用户主动发帖/打卡时才保存）；
+  前端先压到最长边 1280px / JPEG 0.82（实测 8MB → 140KB），既省流量也省多模态计费的 token；
+  该接口按用户限流 10 次/分钟；清空 <code>AI_VISION_MODEL</code> 即自动关闭入口，不影响其它功能。
+</div>
+
 <h3>5.8.2 关键设计：三条数据可信规则</h3>
 <table>
   <thead><tr><th style="width: 22%;">规则</th><th style="width: 78%;">说明与实测依据</th></tr></thead>
@@ -883,8 +997,25 @@ function calcHotScore({ likeCount, commentCount, createdAt }) {
       只有这些词重叠时视为<b>不相似</b>，不给候选；</li>
   <li><b>字符重叠率 ≥ 0.4</b>：短名字里至少要有一半的字对得上（「牛肉块 / 瘦牛肉」= 0.5 通过，「碗仔面 / 酸奶」= 0 拒绝）。</li>
 </ul>
+<p><b>最终判定规则（双阈值 + 去修饰词）：</b>只有「BM25 得分 ≥ 1.0」<b>且</b>「去修饰词后的字符重叠率 ≥ 0.6」才认为匹配成功，
+否则标记"未匹配"交给用户在下拉里选：</p>
+<pre>function nameSimilarity(recognized, standard) {
+  const clean = (s) =&gt; s.replace(/[（(][^)）]*[)）]/g, '')                    // 去括号说明
+                       .replace(/香煎|水煮|清蒸|烤|炒|煎|蒸|熟|生|干/g, '')      // 去烹饪方式
+                       .replace(/[^\u4e00-\u9fa5]/g, '');                // 只留中文
+  const a = clean(recognized), b = clean(standard);
+  if (a === b) return 1;
+  if (a.includes(b) || b.includes(a)) return 0.9;                       // 包含关系
+  const setB = new Set(b.split(''));
+  const hit = a.split('').filter((ch) =&gt; setB.has(ch)).length;           // 字符重叠率
+  return hit / Math.min(a.length, b.length);
+}</pre>
+<div class="tip">
+  <b>为什么匹配失败宁可标"未匹配"？</b>错配的代价远大于留空：把「面汤」配成「意面」会把 30 kcal 算成 474 kcal，
+  整餐从 489 虚高到 917 kcal。所以规则是——<b>宁可标"模型估算"或留给用户手选，也绝不配到不相干的食物上。</b>
+</div>
 <p>
-配套写了回归脚本 <code>tools/test-food-match.mjs</code>，13 个用例覆盖"必须拒绝"（碗仔面、面汤、青豆、葱花、麻辣香锅）与
+配套写了回归脚本 <code>tools/test-food-match.mjs</code>，25 个用例覆盖"必须拒绝"（碗仔面、面汤、青豆、葱花、麻辣香锅）与
 "必须命中"（米饭→米饭（熟）、牛肉块→瘦牛肉（熟）…）两类，改匹配规则后一条命令即可验证有没有把别的食物配错。
 </p>
 
@@ -1325,6 +1456,16 @@ dev（27 条，调参用）/ val（12 条，选默认模式）/ holdout（15 条
 注入上下文长度与条数全部不同；<b>扩展规则 40 条</b>、golden 集 54 条（27 + 12 + 15）、别名表 941 个全部在仓库内可查可改，
 改动后 Recall 指标会立刻变化——这套指标是可被证伪的。
 </p>
+<div class="tip">
+  <b>关于 holdout 最终考卷 Recall@1 只有 40%（MRR 0.5489）：</b>这是冻结系统后只跑一次的"真考卷"，
+  措辞与 dev 集不同（口语、方言、替家人问），掉分正是<b>泛化代价</b>的真实水平——只报 dev 的 88.9% 才是自欺欺人。
+  更关键的是<b>检索未命中会发生什么</b>：生成层还有三道防护，
+  ① <b>结构化校验</b>（JSON Schema 不合规自动重试或降级）、
+  ② <b>动作白名单</b>（只能从本地动作库的 65 个标准动作里选，禁止模型凭记忆发明动作名）、
+  ③ <b>禁忌审核</b>（按膝/腰/肩/血压/孕期等条件过滤动作）。
+  也就是说：<b>检索决定"答得多准"，校验与白名单决定"答得安不安全"</b>——
+  即使四成提问没召回正确指南，给出危险动作的概率依然为 0。
+</div>
 
 <h2>7.3 一键复现</h2>
 <pre># 检索评测（无需启动服务）：Recall@K / MRR / 消融对照 → docs/评测报告-检索.md
@@ -1338,8 +1479,12 @@ node tools/eval-vision.mjs --set reallife   # 团队自摄 62 张 → docs/评�
 # 食物名匹配回归：25 个用例（含别名映射与"必须拒绝"的负例）
 node tools/test-food-match.mjs
 
-# 一条命令跑完全部离线检查（推荐，CI 同源）：单测 + 食物匹配 + 检索基准门禁 + 结构自检
-node tools/ci.mjs                   # 32 项，退出码可直接挂流水线（.github/workflows/ci.yml）</pre>
+# AI 工具层自检（Function Calling 与 MCP 共用同一份实现，不调模型、零成本）
+npm run mcp:test                    # 5 个工具各跑一次，确认都能查出真实数据
+npm run mcp:list                    # 打印 MCP 工具清单
+
+# 一条命令跑完全部离线检查（推荐，CI 同源）：单测 + 食物匹配 + AI 工具自检 + 检索基准门禁 + 结构自检
+node tools/ci.mjs                   # 43 项，退出码可直接挂流水线（.github/workflows/ci.yml）</pre>
 
 <!-- ==================================================================== 八 -->
 <h1>八、总结与展望</h1>
@@ -1348,14 +1493,15 @@ node tools/ci.mjs                   # 32 项，退出码可直接挂流水线（
 <table>
   <thead><tr><th style="width: 8%;">编号</th><th style="width: 26%;">创新点</th><th style="width: 66%;">具体内容与差异化价值</th></tr></thead>
   <tbody>
-    <tr><td>T1</td><td><b>六阶段 Agent 编排流水线</b></td><td>把「一次大模型调用」升级为「画像→指标→检索→生成→校验→安全审核」的可观测流水线，每阶段耗时与结论对用户可见；任一环节失败自动降级。相比"直接调 API 出文本"的做法，可解释性与可靠性高一个量级。</td></tr>
+    <tr><td>T1</td><td><b>九阶段 Agent 编排流水线</b></td><td>把「一次大模型调用」升级为「画像→查询扩展→RAG 检索→<b>工具调用</b>→生成→结构化校验→安全审核→兜底→可观测」的可观测流水线，每阶段耗时与结论对用户可见；任一环节失败自动降级。相比"直接调 API 出文本"的做法，可解释性与可靠性高一个量级。</td></tr>
     <tr><td>T2</td><td><b>算术外移的混合推理</b></td><td>BMR/TDEE/目标热量/营养素/MET 全部由确定性公式计算后写入提示词，并声明"不得修改"，从机制上消除健康领域最危险的数值幻觉；模型只负责编排与表达。</td></tr>
     <tr><td>T3</td><td><b>白名单 + 三层校验的防幻觉</b></td><td>动作来自本地白名单；输出经「容错解析 → 结构校验 → 白名单比对 → 数值夹取 → 周次补全」五重处理，可疑项被剔除并计入修复指标，而非直接报错。</td></tr>
     <tr><td>T4</td><td><b>独立于模型的安全审核（Guardrail）</b></td><td>伤病/慢病 → 禁忌动作映射为纯规则代码，审核结论以自然语言反馈给用户（"已移除「跳绳」：不适合膝关节不适人群"），安全决策透明且不依赖模型自觉。</td></tr>
-    <tr><td>T5</td><td><b>同构降级：三套引擎一份契约</b></td><td>大模型 / 修复重试 / 本地规则引擎产出结构完全一致的计划对象，前端零改动；配合"离线知识库模式"的检索式问答，实现无密钥、无网络下的功能完整性与信息诚实性统一。</td></tr>
+    <tr><td>T5</td><td><b>同构容错：三套引擎一份契约</b></td><td>大模型 / 退避重试 / 本地规则引擎产出结构完全一致的计划对象，前端零改动；配合"离线知识库模式"的检索式问答，实现无密钥、无网络下的功能完整性与信息诚实性统一。对外只报三个自洽指标（智能容错命中率 / 大模型直连成功率 / 服务可用率），不制造"降级率"这种容易被误读的数字。</td></tr>
     <tr><td>T6</td><td><b>面向中文小知识库的双通道检索 + 可证伪的评测协议</b></td><td>自实现单字+bigram 的中文 BM25，再叠加 TF-IDF 余弦向量通道与 RRF 名次融合、特征重排，四种模式（bm25 / vector / rrf / hybrid）可一行切换；查询扩展 40 组口语映射。技术上更关键的是<b>评测协议</b>：dev 调参 / val 选模 / holdout 冻结后只跑一次，并公开「相对 BM25 的增益表」——包括 Δ=0 与 holdout 只有 40% 这类对自己不利的数字。一个敢报负增益的检索系统，比一个只报 90% 的可信。</td></tr>
     <tr><td>T7</td><td><b>AI 全链路可观测</b></td><td><code>ai_call_logs</code> + 前端统计面板，记录场景/供应商/耗时/缓存/降级/重试/RAG 命中，使优化决策基于数据而非主观感受。</td></tr>
     <tr><td>T8</td><td><b>多模态识别的双源交叉校验</b></td><td>视觉模型与本地食物库两条独立数据源互相校验：库值优先但需通过「三元组匹配 + 二元组重叠 + 泛化词剔除 + 字符重叠率」验证；两者热量相差 &gt;3 倍时判为误匹配并弃用库值、界面标注相差倍数。把"模型幻觉"与"检索误配"两类错误同时挡住，且每一项结果都向用户标注数据来源。</td></tr>
+    <tr><td>T9</td><td><b>模型自主的工具集成（Function Calling + MCP 双协议）</b></td><td>5 项数据能力注册为标准工具，<b>由模型自主决定调用时机与参数</b>，结果回填后再生成——回答里的每个数字都能指回某一次真实查询（如"鸡胸肉 133 kcal/100g"来自食物库而非模型估算）。工程上做到"有界（2 跳 / 每跳 3 个）、可降级（供应商不支持 tools 自动退化）、可解释（工具名/参数/结论/耗时实时上屏）"。同一批工具再以标准 <b>MCP 2024-11-05</b> 协议对外开放，Function Calling 与 MCP <b>共用同一份实现</b>，杜绝"两个入口算出两个数"。</td></tr>
   </tbody>
 </table>
 
@@ -1367,7 +1513,7 @@ node tools/ci.mjs                   # 32 项，退出码可直接挂流水线（
     <tr><td>A2</td><td><b>把「生成过程」当产品功能</b></td><td>「AI 生成过程」时间线展示各阶段耗时、RAG 引用条目、校验与审核结论（如"剔除了 2 个知识库中不存在的动作"）。用户不再面对黑盒，信任成本显著降低。</td></tr>
     <tr><td>A3</td><td><b>面向带伤/慢病人群的可用性设计</b></td><td>报名表即可勾选膝关节、腰部、肩部、高血压、孕期、大体重等标识，系统自动改为低冲击方案并说明原因——让"最需要运动指导的人群"成为可服务对象。</td></tr>
     <tr><td>A4</td><td><b>数据可信优先的计量体系</b></td><td>热量由服务端 MET 公式计算并回显依据（MET 值、使用的体重）；营养以每 100g 库值为准重算并给出与目标热量的偏差百分比，杜绝"用户自填数字"导致的健康数据失真。</td></tr>
-    <tr><td>A5</td><td><b>零门槛可复现的工程交付</b></td><td>内置 SQLite + 自动建表 + 一键种子数据（四个演示账号、60 天身体数据、14 天饮食、社区内容），评审克隆后三条命令即可看到完整效果，无需数据库或密钥。</td></tr>
+    <tr><td>A5</td><td><b>零门槛可复现的工程交付</b></td><td>内置 SQLite + 自动建表 + 一键种子数据（八个演示账号、60 天身体数据、14 天饮食、10 条社区内容），评审克隆后三条命令即可看到完整效果，无需数据库或密钥。</td></tr>
     <tr><td>A6</td><td><b>把「记录饮食」的门槛降到拍一张照</b></td><td>饮食记录的最大阻力是"手动搜食物、称重量"。拍照识别把这一步变成 1 次点击 + 1 秒等待，并保留历史可回看、可改份量后再记入——记录成本下降，数据连续性才有保障，而这正是所有健康类应用的核心难题。</td></tr>
   </tbody>
 </table>

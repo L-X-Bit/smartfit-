@@ -186,6 +186,9 @@ const MD_TO_PDF = [
   // 二轮评估新增：MCP/工具集成说明 + 社会价值与商业潜力（官方 10% 那一项）
   'docs/MCP与工具集成.md',
   'docs/社会价值与商业潜力.md',
+  // 三轮：四份必交材料里的答辩与视频材料（决赛现场答辩占 30%）
+  'docs/国赛答辩PPT大纲.md',
+  'docs/演示视频讲解稿.md',
 ];
 
 if (!NO_PDF) {
@@ -322,8 +325,12 @@ put('docs/省赛-评委质疑应答.pdf', pptDir);
 put('docs/省赛-评委质疑应答.md', pptDir, undefined, true);
 put('docs/省赛答辩PPT大纲.pdf', pptDir);
 put('docs/省赛答辩PPT大纲.md', pptDir, undefined, true);
+// 国赛版：12 页大纲 + 30 秒/90 秒/5 分钟三档讲稿 + 20 个追问标准答案
+put('docs/国赛答辩PPT大纲.pdf', pptDir);
+put('docs/国赛答辩PPT大纲.md', pptDir, undefined, true);
 put('docs/演示动线.md', pptDir);
 put('docs/演示视频讲解稿.md', pptDir);
+put('docs/演示视频讲解稿.pdf', pptDir);
 // 国赛改进报告：答辩时最有说服力的材料之一（先说清了什么问题、再说怎么改的）
 put('docs/国赛改进报告.pdf', pptDir);
 put('docs/国赛改进报告.md', pptDir, undefined, true);
