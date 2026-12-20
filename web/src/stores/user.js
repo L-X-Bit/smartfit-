@@ -14,6 +14,8 @@ export const useUserStore = defineStore('user', {
     token: tokenStore.has() ? 'cookie-session' : '',
     user: JSON.parse(localStorage.getItem('smartfit_user') || 'null'),
     aiStatus: null,
+    /** AI 能力探测状态：idle | loading | ready | error，避免把「尚未返回」当成「未启用」 */
+    aiStatusState: 'idle',
   }),
 
   getters: {
@@ -53,8 +55,15 @@ export const useUserStore = defineStore('user', {
 
     /** 获取 AI 能力状态（用于顶部标签展示「大模型/降级模式」） */
     async fetchAiStatus() {
-      this.aiStatus = await api.aiStatus();
-      return this.aiStatus;
+      this.aiStatusState = 'loading';
+      try {
+        this.aiStatus = await api.aiStatus();
+        this.aiStatusState = 'ready';
+        return this.aiStatus;
+      } catch (err) {
+        this.aiStatusState = 'error';
+        throw err;
+      }
     },
 
     /** 退出登录 */

@@ -34,12 +34,19 @@
           拍照即识别食物与份量，匹配本地食物库后换算热量
         </div>
         <div class="hero-chips">
-          <span class="ai-chip" :class="{ off: !cap.visionEnabled }">
-            {{ cap.visionEnabled ? `多模态 AI · ${cap.model}` : '未启用视觉模型' }}
+          <span class="ai-chip" :class="{ off: !visionReady }">
+            {{ visionChipText }}
           </span>
-          <el-tag v-if="cap.visionEnabled" size="small" effect="plain" type="success">已识别 {{ history.length }} 次</el-tag>
+          <el-tag v-if="visionReady" size="small" effect="plain" type="success">服务已就绪 · 已识别 {{ history.length }} 次</el-tag>
+          <el-tag v-else-if="capabilityState === 'error'" size="small" effect="plain" type="warning">
+            识图状态读取失败
+            <button type="button" class="cap-retry" @click="loadCapability">重试</button>
+          </el-tag>
+          <el-tag v-else-if="capabilityState === 'loading'" size="small" effect="plain" type="info">
+            正在检测识图服务…
+          </el-tag>
           <el-tag v-else size="small" effect="plain" type="warning">
-            在 server/.env 配置 AI_VISION_MODEL 后即可使用
+            当前实例未开启识图增强，仍可使用手动录入
           </el-tag>
         </div>
       </div>
@@ -128,7 +135,7 @@
           <input id="scan-camera-input" ref="cameraInput" class="sr-input" type="file" accept="image/*" capture="environment" @change="onFileChange" />
 
           <div class="drop-actions">
-            <template v-if="cap.visionEnabled">
+            <template v-if="visionReady">
               <span class="pick-wrap">
                 <span class="pick-btn primary"><el-icon><Camera /></el-icon> 拍照</span>
                 <input
@@ -585,7 +592,20 @@ const logging = ref(false);
 const analyzingStep = ref('AI 正在识别…');
 const dragging = ref(false);
 
-const cap = ref({ visionEnabled: false, model: '', todayTarget: 0, todayIntake: 0, todayRemaining: 0 });
+/**
+ * 识图能力三态：loading（正在问后端）/ ready（答案已到）/ error（这次没问到）。
+ * 不能用 false 当初始值——否则接口还没返回时页面会先闪出「未启用」，
+ * 正是体验报告里「已经能识图，顶部却说要去 .env 配置」的来源。
+ */
+const cap = ref({ visionEnabled: null, model: '', todayTarget: 0, todayIntake: 0, todayRemaining: 0 });
+const capabilityState = ref('loading');
+const visionReady = computed(() => capabilityState.value === 'ready' && cap.value.visionEnabled === true);
+const visionChipText = computed(() => {
+  if (visionReady.value) return `多模态 AI 已就绪 · ${cap.value.model || '视觉模型'}`;
+  if (capabilityState.value === 'loading') return '正在检测识图服务…';
+  if (capabilityState.value === 'error') return '识图状态暂不可用';
+  return '识图增强未开启';
+});
 const preview = ref('');          // 压缩后的 dataURL（用于预览与提交）
 const imageSize = ref(0);
 const imageWH = ref('');
@@ -863,14 +883,21 @@ function undoCalibration() {
  * 这里只服务于桌面端"点整块虚线区域"和代码里主动调用的场景。
  */
 function openPicker(mode = 'album') {
-  if (!cap.value.visionEnabled) {
-    ElMessage.warning('未启用视觉模型（AI_VISION_MODEL），无法识别照片');
+  if (!visionReady.value) {
+    notifyVisionUnavailable();
     return;
   }
   const input = mode === 'camera' ? cameraInput.value : albumInput.value;
   if (!input) return;
   input.value = ''; // 允许重复选择同一张图
   input.click();
+}
+
+/** 按能力探测的真实状态给出提示，不把「还在检测/网络失败」误报成「未配置」。 */
+function notifyVisionUnavailable() {
+  if (capabilityState.value === 'loading') ElMessage.info('正在检测识图服务，请稍候再试…');
+  else if (capabilityState.value === 'error') ElMessage.warning('识图能力状态读取失败，请点击上方「重试」');
+  else ElMessage.warning('当前实例未开启拍照识图，可以使用手动录入');
 }
 
 function onDrop(ev) {
@@ -943,6 +970,11 @@ async function copyPageLink() {
 async function handleFile(file) {
   uploadError.value = '';
   uploadErrorTip.value = '';
+  // 拖拽不经过按钮，仍在入口处统一挡一次：能力未确认前不发识别请求。
+  if (!visionReady.value) {
+    notifyVisionUnavailable();
+    return;
+  }
 
   // ① 类型：有些安卓文件选择器给出的 MIME 是空串，只能用扩展名兜底
   if (!looksLikeImage(file)) {
@@ -1153,7 +1185,22 @@ async function removeScan(id) {
 
 // ---------------- 初始化 ----------------
 async function loadCapability() {
-  cap.value = await api.foodScanCapability();
+  capabilityState.value = 'loading';
+  try {
+    const data = await api.foodScanCapability();
+    cap.value = {
+      visionEnabled: data?.visionEnabled === true,
+      model: data?.model || '',
+      todayTarget: data?.todayTarget || 0,
+      todayIntake: data?.todayIntake || 0,
+      todayRemaining: data?.todayRemaining || 0,
+    };
+    capabilityState.value = 'ready';
+  } catch {
+    // 错误提示由 axios 拦截器统一给出；这里只记录「状态未知」，不冒充「未启用」。
+    cap.value = { ...cap.value, visionEnabled: null };
+    capabilityState.value = 'error';
+  }
 }
 
 onMounted(async () => {
@@ -1161,7 +1208,8 @@ onMounted(async () => {
   isWeChat.value = /MicroMessenger|wxwork/i.test(navigator.userAgent || '');
   pageLoading.value = true;
   try {
-    await Promise.all([loadCapability(), loadHistory()]);
+    // 两个请求互不拖累：能力探测失败时仍要显示历史，且能力区保留「重试」入口。
+    await Promise.allSettled([loadCapability(), loadHistory()]);
   } finally {
     pageLoading.value = false;
   }
@@ -1195,6 +1243,17 @@ onMounted(async () => {
   gap: 8px;
   margin-top: 12px;
   flex-wrap: wrap;
+}
+.cap-retry {
+  border: none;
+  background: transparent;
+  color: var(--brand-dark);
+  font: inherit;
+  font-weight: 700;
+  padding: 0 2px;
+  margin-left: 3px;
+  cursor: pointer;
+  text-decoration: underline;
 }
 .hero-stats {
   display: flex;

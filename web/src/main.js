@@ -13,8 +13,10 @@
  * 体积优化说明（重要）：
  *   这里**不再全量注册 Element Plus**（原 app.use(ElementPlus) + 全量 index.css 约 1.15MB）。
  *   改为在 vite.config.js 里用 unplugin-vue-components + ElementPlusResolver 做编译期按需引入，
- *   模板里写 <el-button> 就会自动引入该组件与其样式；ElMessage / ElMessageBox 等函数式 API
- *   由 unplugin-auto-import 自动引入样式。
+ *   模板里写 <el-button> 就会自动引入该组件与其样式。
+ *   注意：ElMessage / ElMessageBox 是显式 import 的函数式 API，不经过模板解析；
+ *   实测构建产物里没有它们的基础 CSS，确认框会变成透明无样式的裸文字（国赛体验优化时发现）。
+ *   因此这里只补这两个函数式组件的基础样式，仍然保持按需加载，不引入全量 Element Plus CSS。
  *   中文语言包通过 App.vue 的 <el-config-provider :locale="zhCn"> 提供，不再全局注入。
  *
  *   图标仍保留全量注册：因为侧边栏菜单用 `<component :is="item.icon" />` 动态渲染（图标名是字符串），
@@ -23,6 +25,8 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
+import 'element-plus/es/components/message/style/css';
+import 'element-plus/es/components/message-box/style/css';
 import './styles/index.css';
 import App from './App.vue';
 import router from './router';

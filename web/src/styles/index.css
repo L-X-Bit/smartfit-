@@ -263,8 +263,7 @@ body {
     padding: 0 12px;
     height: 60px;
   }
-  .topbar .topbar-date,
-  .topbar .streak {
+  .topbar .topbar-date {
     display: none;
   }
   .page-title {

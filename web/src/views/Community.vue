@@ -5,7 +5,7 @@
     ① 发帖：文字 + 图片（前端 canvas 压缩后 base64 上传）+ 话题 + 关联今日打卡
     ② 信息流：热门（时间衰减热度分）/ 最新 两种排序 + 话题筛选
     ③ 互动：点赞（乐观更新）、评论（展开/收起）
-    ④ 本周打卡排行榜：社区激励
+    ④ 本周训练时长榜：社区激励（标题、排序、正文都明确是「累计训练时长」）
   讲解要点（社区设计亮点）：
     · 热度分 = 点赞×3 + 评论×5 + 基础 6，再乘时间衰减因子（每 24h 衰减 10%），
       既能形成「新内容优先」的信息流节奏，又避免旧帖长期霸榜；
@@ -147,14 +147,18 @@
     <!-- ==================== 右侧：排行榜 + 话题 ==================== -->
     <div class="side">
       <div class="card">
-        <div class="card-title"><span><AppIcon name="trophy" :size="15" /> 本周打卡榜</span></div>
+        <div class="card-title">
+          <span><AppIcon name="trophy" :size="15" /> 本周训练时长榜</span>
+          <span class="sub">按累计分钟数</span>
+        </div>
+        <div class="rank-note">最近 7 天（含今日）累计训练时长降序；分钟数相同再看打卡次数。</div>
         <div class="rank-list">
           <div v-for="r in leaderboard" :key="r.id" class="rank-item">
             <span class="rank-no" :class="`n${r.rank}`">{{ r.rank }}</span>
             <el-avatar :size="28" :src="r.avatar || undefined">{{ r.nickname.slice(0, 1) }}</el-avatar>
             <div class="rank-info">
               <div class="rank-name">{{ r.nickname }}</div>
-              <div class="rank-meta">{{ r.times }} 次 · {{ Math.round(r.minutes) }} 分钟</div>
+              <div class="rank-meta">{{ Math.round(r.minutes) }} 分钟 · {{ r.times }} 次打卡</div>
             </div>
             <span class="rank-kcal">{{ Math.round(r.calories) }} kcal</span>
           </div>
@@ -576,6 +580,12 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.rank-note {
+  margin: -8px 0 12px;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--text-3);
 }
 .rank-item {
   display: flex;

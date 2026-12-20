@@ -70,7 +70,7 @@
       <div class="card">
         <div class="card-title">
           <span>AI 运行统计</span>
-          <span class="sub">最近 {{ stats.days || 7 }} 天 · 实时读取</span>
+          <span class="sub">近 {{ stats.days || 30 }} 天（含今日）· 实时读取</span>
         </div>
 
         <div class="grid grid-2">
@@ -118,11 +118,15 @@
           <span>大模型直连成功率 <b>{{ Math.round((stats.directSuccessRate ?? 1) * 100) }}%</b></span>
           <span>兜底命中 <b>{{ stats.fallbackCount ?? 0 }}</b> 次（共 {{ stats.totalCalls || 0 }} 次调用）</span>
         </div>
+        <div class="scope-note">
+          <b>口径：</b>近 {{ stats.days || 30 }} 天全部场景的 AI 调用逐条计数；本页与「技术架构」页读取同一个
+          <code>/api/ai/stats</code> 默认窗口，调用次数随时间实时增长，两页标签与数字始终一致。
+        </div>
 
         <el-table v-if="stats.byScene?.length" :data="stats.byScene" size="small" class="mt-16">
           <el-table-column label="场景" width="100">
             <template #default="{ row }">
-              {{ { plan: '训练计划', coach: '教练对话', diet: '饮食配餐', vision: '拍照识图' }[row.scene] || row.scene }}
+              {{ { plan: '训练计划', coach: '教练对话', diet: '饮食配餐', vision: '拍照识图', 'meal-advice': '餐食评估' }[row.scene] || row.scene }}
             </template>
           </el-table-column>
           <el-table-column prop="total" label="调用" width="66" />
@@ -306,5 +310,21 @@ onMounted(async () => {
 .tolerance-metrics b {
   color: var(--text-1);
   font-weight: 700;
+}
+.scope-note {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+.scope-note b {
+  color: var(--text-2);
+}
+.scope-note code {
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: var(--text-2);
+  background: #f1f5f9;
 }
 </style>

@@ -21,8 +21,10 @@ export default defineConfig({
      * ---------------------------------------------------------------------
      * 原来 main.js 里 `app.use(ElementPlus)` 会把全部组件 + 全量 CSS 打进包里（约 1.15MB），
      * 对慢网络（免费内网穿透、手机弱网）非常致命。
-     * 这两个插件会在编译期扫描模板中用到的 <el-xxx> 与 ElMessage 等 API，
-     * 只引入实际用到的组件与对应样式，包体可降到约 1/3，且不会漏（无需手写导入清单）。
+     * 这两个插件会在编译期扫描模板中用到的 <el-xxx> 与自动导入的 API，
+     * 只引入实际用到的组件与对应样式，包体可降到约 1/3。
+     * 例外：各页面显式 `import { ElMessage, ElMessageBox } from 'element-plus'`
+     * 的函数式 API 不经过模板解析，其基础 CSS 在 main.js 里单独按需引入（否则弹窗无样式）。
      */
     Components({
       resolvers: [ElementPlusResolver({ importStyle: 'css' })],

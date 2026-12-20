@@ -27,12 +27,10 @@
       <!-- AI 能力状态：让评委一眼看到「大模型已接入 / 降级模式」 -->
       <div class="ai-panel">
         <div class="ai-panel-title">
-          <span class="ai-chip" :class="{ off: !aiOnline }">{{ aiOnline ? '大模型已接入' : '离线知识库模式' }}</span>
+          <span class="ai-chip" :class="{ off: !aiOnline }">{{ aiChipText }}</span>
         </div>
         <div class="ai-model">{{ aiModelText }}</div>
-        <div class="ai-tip">
-          {{ aiOnline ? '训练计划由多阶段 AI Agent 生成' : '未配置密钥，已自动降级为规则引擎' }}
-        </div>
+        <div class="ai-tip">{{ aiTipText }}</div>
       </div>
     </aside>
 
@@ -64,7 +62,7 @@
 
         <div class="ai-panel">
           <div class="ai-panel-title">
-            <span class="ai-chip" :class="{ off: !aiOnline }">{{ aiOnline ? '大模型已接入' : '离线知识库模式' }}</span>
+            <span class="ai-chip" :class="{ off: !aiOnline }">{{ aiChipText }}</span>
           </div>
           <div class="ai-model">{{ aiModelText }}</div>
         </div>
@@ -84,8 +82,8 @@
         </div>
 
         <div class="topbar-right">
-          <div class="streak" v-if="streak > 0">
-            <AppIcon name="flame" :size="13" /> 连续打卡 <b>{{ streak }}</b> 天
+          <div class="streak" v-if="streak > 0" :aria-label="`连续打卡 ${streak} 天`">
+            <AppIcon name="flame" :size="13" /><span class="streak-label">连续打卡</span> <b>{{ streak }}</b><span class="streak-unit">天</span>
           </div>
           <el-dropdown trigger="click" @command="onCommand">
             <div class="user-chip">
@@ -158,8 +156,22 @@ const todayText = computed(() => {
   return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 · 星期${week}`;
 });
 
-const aiOnline = computed(() => store.aiStatus?.enabled);
-const aiModelText = computed(() => (store.aiStatus ? `模型：${store.aiStatus.model}` : '模型：检测中…'));
+const aiOnline = computed(() => store.aiStatusState === 'ready' && Boolean(store.aiStatus?.enabled));
+const aiModelText = computed(() => {
+  if (store.aiStatusState === 'ready') return `模型：${store.aiStatus.model}`;
+  if (store.aiStatusState === 'error') return '模型：状态读取失败';
+  return '模型：检测中…';
+});
+const aiChipText = computed(() => {
+  if (store.aiStatusState === 'ready') return aiOnline.value ? '大模型已接入' : '离线知识库模式';
+  if (store.aiStatusState === 'error') return 'AI 状态读取失败';
+  return '正在检测 AI 服务…';
+});
+const aiTipText = computed(() => {
+  if (store.aiStatusState === 'ready') return aiOnline.value ? '训练计划由多阶段 AI Agent 生成' : '未配置密钥，已自动降级为规则引擎';
+  if (store.aiStatusState === 'error') return '不影响使用，稍后刷新页面可重试';
+  return '正在读取后端能力状态…';
+});
 
 /** 下拉菜单命令 */
 function onCommand(cmd) {
@@ -172,7 +184,11 @@ function onCommand(cmd) {
 }
 
 onMounted(async () => {
-  await store.fetchAiStatus();
+  try {
+    await store.fetchAiStatus();
+  } catch {
+    /* 状态读取失败时侧栏会明确显示原因，不影响其余页面渲染 */
+  }
   // 顶部连续打卡天数（复用仪表盘接口，轻量）
   try {
     const data = await api.overview();
@@ -317,10 +333,16 @@ onMounted(async () => {
   display: flex;
   align-items: baseline;
   gap: 12px;
+  min-width: 0;
+  flex: 1;
 }
 .topbar .page-title {
   font-size: 17px;
   margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .topbar-date {
   font-size: 12px;
@@ -331,11 +353,14 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 16px;
+  flex-shrink: 0;
 }
 .streak {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-size: 12.5px;
   color: var(--text-2);
   background: #fff7ed;
@@ -424,8 +449,39 @@ onMounted(async () => {
     gap: 8px;
     align-items: center;
   }
+  /* 手机顶栏：保留连续天数，但把标签收紧为「🔥 3 天」，标题永不折行。 */
+  .topbar-right {
+    gap: 6px;
+  }
+  .streak {
+    padding: 4px 8px;
+    gap: 3px;
+    font-size: 11.5px;
+  }
+  .streak-label {
+    display: none;
+  }
+  .user-chip {
+    padding: 3px 5px;
+    gap: 4px;
+  }
+  .user-name {
+    max-width: 58px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .logo-text {
     display: block;
+  }
+}
+@media (max-width: 380px) {
+  /* 极窄屏把空间优先让给页面标题与头像入口；连续天数仍可在数据总览查看。 */
+  .streak {
+    display: none;
+  }
+  .user-name {
+    display: none;
   }
 }
 </style>

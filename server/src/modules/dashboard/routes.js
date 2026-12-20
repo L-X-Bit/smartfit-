@@ -1,9 +1,10 @@
 /**
  * 仪表盘路由（首页数据聚合）
  * ---------------------------------------------------------------------------
- * GET /api/dashboard/overview
+ * GET /api/dashboard/overview[?days=7|30|90]
  * 一次性返回首页所需的全部数据，减少瀑布式请求：
- *   今日概览（消耗/摄入/体重/打卡）+ 目标完成度 + 近 7 天趋势 + 今日计划 + AI 建议
+ *   今日概览（消耗/摄入/体重/打卡）+ 目标完成度 + 近 N 天趋势 + 今日计划 + AI 建议
+ *   不传 days 时趋势默认近 7 天（首页原行为）；数据可视化页传 7/30/90 取对应区间。
  */
 import { Router } from 'express';
 import { asyncHandler, ok } from '../../utils/response.js';
@@ -22,6 +23,8 @@ router.get(
     const uid = req.user.id;
     const t = today();
     const weekFrom = shiftDate(t, -6);
+    const requestedTrendDays = Number(req.query.days);
+    const trendDays = [7, 30, 90].includes(requestedTrendDays) ? requestedTrendDays : 7;
 
     // ---------- 今日运动
     const todayLogs = all('SELECT * FROM workout_logs WHERE user_id = ? AND log_date = ?', [uid, t]);
@@ -40,13 +43,31 @@ router.get(
     const weekLogs = all('SELECT * FROM workout_logs WHERE user_id = ? AND log_date >= ?', [uid, weekFrom]);
     const weekDays = new Set(weekLogs.map((r) => r.log_date)).size;
 
-    // ---------- 近 7 天收支趋势（双折线：消耗 vs 摄入）
+    // ---------- 近 N 天收支趋势（柱状对比：消耗 vs 摄入）
+    // 先按日期分组聚合，再在内存里补齐没有记录的日期；90 天也只查两次库，而不是 180 次。
+    const trendFrom = shiftDate(t, -(trendDays - 1));
+    const burnByDate = new Map(
+      all(
+        `SELECT log_date AS date, SUM(calories) AS value
+         FROM workout_logs WHERE user_id = ? AND log_date >= ? AND log_date <= ? GROUP BY log_date`,
+        [uid, trendFrom, t],
+      ).map((r) => [r.date, r.value || 0]),
+    );
+    const intakeByDate = new Map(
+      all(
+        `SELECT log_date AS date, SUM(kcal) AS value
+         FROM diet_logs WHERE user_id = ? AND log_date >= ? AND log_date <= ? GROUP BY log_date`,
+        [uid, trendFrom, t],
+      ).map((r) => [r.date, r.value || 0]),
+    );
     const trend = [];
-    for (let i = 6; i >= 0; i -= 1) {
+    for (let i = trendDays - 1; i >= 0; i -= 1) {
       const d = shiftDate(t, -i);
-      const burn = all('SELECT calories FROM workout_logs WHERE user_id = ? AND log_date = ?', [uid, d]).reduce((s, r) => s + r.calories, 0);
-      const intake = get('SELECT SUM(kcal) k FROM diet_logs WHERE user_id = ? AND log_date = ?', [uid, d]);
-      trend.push({ date: d, burn: Math.round(burn), intake: Math.round(intake.k || 0) });
+      trend.push({
+        date: d,
+        burn: Math.round(burnByDate.get(d) || 0),
+        intake: Math.round(intakeByDate.get(d) || 0),
+      });
     }
 
     // ---------- 今日计划（取当前计划的今日动作）
@@ -129,6 +150,7 @@ router.get(
       },
       goals,
       trend,
+      trendDays,
       plan: planToday,
       tips,
       ai: aiCapability(),

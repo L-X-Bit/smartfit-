@@ -244,7 +244,7 @@ async function waitFor(cdp, expression, timeoutMs = 120000, label = '') {
   if (need('analytics')) {
     console.log('[analytics]');
     await goto('/analytics');
-    await waitFor(cdp, `document.body.innerText.includes('本周训练完成度')`, 30000, 'analytics');
+    await waitFor(cdp, `document.body.innerText.includes('周期训练完成度')`, 30000, 'analytics');
     await sleep(2000);
     await save('05-analytics');
   }
@@ -367,7 +367,7 @@ async function waitFor(cdp, expression, timeoutMs = 120000, label = '') {
   if (need('community')) {
     console.log('[community]');
     await goto('/community');
-    await waitFor(cdp, `document.body.innerText.includes('本周打卡榜')`, 30000, 'community');
+    await waitFor(cdp, `document.body.innerText.includes('本周训练时长榜')`, 30000, 'community');
     await sleep(1800);
     await save('08-community');
   }

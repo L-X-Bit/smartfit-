@@ -43,7 +43,7 @@
         </div>
         <div class="kpi">
           <div class="kpi-v">{{ data.ai?.stats?.totalCalls || 0 }}</div>
-          <div class="kpi-l">近 30 天 AI 调用</div>
+          <div class="kpi-l">近 {{ statsDays }} 天 AI 调用</div>
         </div>
       </div>
     </div>
@@ -362,7 +362,7 @@
         <li>
           <b>AI 是真的在调。</b>个人中心「AI 运行统计」读的是 <code>ai_call_logs</code> 表，
           每次调用（含耗时、缓存、兜底、重试）都落一行。当前模型：<code>{{ data.ai?.model || '规则引擎' }}</code>；
-          近 30 天真实调用 <b>{{ data.ai?.stats?.totalCalls || 0 }}</b> 次，
+          近 {{ statsDays }} 天真实调用 <b>{{ data.ai?.stats?.totalCalls || 0 }}</b> 次（与个人中心同一接口、同一窗口），
           语义缓存命中率 <b>{{ pct(data.ai?.stats?.cacheHitRate) }}</b>，
           大模型直连成功率 <b>{{ pct(data.ai?.stats?.directSuccessRate) }}</b>，
           智能容错命中 <b>{{ data.ai?.stats?.fallbackCount || 0 }}</b> 次（兜底也一定返回可用答案）。
@@ -389,12 +389,14 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api';
 import AppIcon from '@/components/AppIcon.vue';
 
 const loading = ref(true);
 const data = ref({});
+/** 统计窗口以后端 aiStats 返回为准，不在模板里另写一个「30 天」造成口径漂移 */
+const statsDays = computed(() => data.value.ai?.stats?.days || 30);
 
 /** 比率 → 百分比文本（后端给的是 0~1 的小数） */
 const pct = (v) => `${Math.round(Number(v || 0) * 100)}%`;

@@ -12,4 +12,5 @@ server/uploads
 .npm-cache
 .tools
 docs/screenshots
+交付物
 *.zip

@@ -9,6 +9,7 @@ import { config, printConfigSummary } from './config/index.js';
 import { initSchema, get, run } from './db/index.js';
 import { hashPassword } from './utils/security.js';
 import { ensureDemoFresh } from './db/demoRefresh.js';
+import { refreshPresetPlanAdvice } from './db/presetPlanAdvice.js';
 
 // 屏蔽 node:sqlite 的实验性特性警告（不影响功能，避免干扰演示时的控制台输出）
 const originalEmit = process.emit;
@@ -42,6 +43,14 @@ async function main() {
     else console.log(`[演示数据] 无需保鲜：${fresh.reason || '已是最新'}`);
   } catch (err) {
     console.warn('[演示数据] 保鲜失败（不影响服务启动）：', err.message);
+  }
+
+  // 旧库升级：只替换 provider=seed 的演示计划提示；新库在 seed 时已是新文案，这里为 0 条。
+  try {
+    const adviceUpdated = refreshPresetPlanAdvice();
+    if (adviceUpdated) console.log(`[预置计划] 已把 ${adviceUpdated} 条模板提示升级为逐动作、逐周建议`);
+  } catch (err) {
+    console.warn('[预置计划] 提示升级失败（不影响服务启动）：', err.message);
   }
 
   const app = createApp();

@@ -19,6 +19,7 @@ import { db, initSchema, run, get, all, tx, today, shiftDate } from './index.js'
 import { config } from '../config/index.js';
 import { hashPassword } from '../utils/security.js';
 import { calcCalories } from '../utils/health.js';
+import { presetAdvice } from './presetPlanAdvice.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KB_DIR = path.resolve(HERE, '../../data/kb');
@@ -278,7 +279,7 @@ function seedDemoData() {
         4,
         '结合你的身体数据（BMI 24.4 / 体脂 20.9%），本计划采用「力量 + 有氧」双线并进：每周 3 次全身力量训练提升基础代谢，2 次中等强度有氧扩大热量缺口，周末安排 1 次低强度主动恢复。强度按周递进，第 3 周引入间歇训练。',
         '每日热量目标约 2100 kcal，蛋白质 168g（约 2.2g/kg），碳水 226g，脂肪 58g。早餐增加优质蛋白，训练后 1 小时内补充 30g 蛋白 + 40g 碳水。',
-        JSON.stringify({ provider: 'seed', model: 'preset', latencyMs: 0, ragHits: 4, fallback: false }),
+        JSON.stringify({ provider: 'seed', preset: true, model: 'preset', latencyMs: 0, ragHits: 4, fallback: false }),
         'ai',
         t,
       ],
@@ -313,7 +314,8 @@ function seedDemoData() {
               reps,
               rest,
               ex?.category === '有氧' || ex?.category === 'HIIT' ? 20 : 0,
-              week === 1 ? '注意动作质量，宁慢勿快' : week >= 3 ? '重量或次数较上周提升 5%' : '',
+              // 60 个动作各自一条分周提示，避免预置计划首屏全是同一句模板（见 presetPlanAdvice.js）
+              presetAdvice(exId, week),
               week === 1 ? 1 : 0, // 第一周标记为已完成，演示进度条
             ],
           );

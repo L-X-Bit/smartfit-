@@ -4,12 +4,13 @@
  * GET    /api/body/records?limit=        身体数据列表（倒序）
  * POST   /api/body/records               录入一条身体数据
  * DELETE /api/body/records/:id           删除
- * GET    /api/body/analysis              身体分析：BMI/体脂评估/趋势/变化
+ * GET    /api/body/analysis[?days=7|30|90] 身体分析：BMI/体脂评估/趋势/变化
+ *                                         可选 days 只取该周期内的记录（不传为全部历史）
  */
 import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, ok, BizError } from '../../utils/response.js';
-import { all, get, run, today } from '../../db/index.js';
+import { all, get, run, today, shiftDate } from '../../db/index.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { calcBMI, calcAge, calcBMR, calcTDEE, calcTargetCalories, calcMacros } from '../../utils/health.js';
 
@@ -90,12 +91,21 @@ router.get(
   '/analysis',
   asyncHandler((req, res) => {
     const user = get('SELECT * FROM users WHERE id = ?', [req.user.id]);
-    const records = all('SELECT * FROM body_records WHERE user_id = ? ORDER BY record_date ASC', [req.user.id]);
+    const requestedDays = Number(req.query.days);
+    const days = [7, 30, 90].includes(requestedDays) ? requestedDays : null;
+    // 数据可视化页按所选周期看身体成分；身体数据页不传 days，仍展示完整历史。
+    const records = days
+      ? all('SELECT * FROM body_records WHERE user_id = ? AND record_date >= ? AND record_date <= ? ORDER BY record_date ASC, id ASC', [
+          req.user.id,
+          shiftDate(today(), -(days - 1)),
+          today(),
+        ])
+      : all('SELECT * FROM body_records WHERE user_id = ? ORDER BY record_date ASC, id ASC', [req.user.id]);
     const latest = records.at(-1);
     const first = records[0];
 
     if (!latest) {
-      return ok(res, { hasData: false, message: '还没有身体数据，先录入一条吧' });
+      return ok(res, { hasData: false, trend: [], period: days ? { days } : null, message: days ? `近 ${days} 天还没有身体记录` : '还没有身体数据，先录入一条吧' });
     }
 
     const age = calcAge(user.birth_date);
@@ -135,6 +145,7 @@ router.get(
     return ok(res, {
       hasData: true,
       latest: toDto(latest),
+      period: days ? { days } : null,
       bmi,
       bodyFatLevel,
       changes: { weight: weightChange, bodyFat: fatChange, muscle: muscleChange, waist: waistChange, recordCount: records.length },

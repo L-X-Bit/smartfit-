@@ -39,6 +39,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -99,6 +100,10 @@ const EXCLUDE_FILE_RE = [
   /^tmp-/,
   /^docs\.zip$/i,
   /\.log$/i,
+  // 隧道临时网址与自动同步本地凭证绝不能混进给评审的源码包
+  /^tunnel-url\.txt$/i,
+  /^\.sync-config\.json$/i,
+  /^\.health-sync-state\.json$/i,
 ];
 
 /**
@@ -150,6 +155,99 @@ function put(from, toDir, rename, quiet = false) {
   return true;
 }
 
+/**
+ * 纯 Node 写 ZIP（DEFLATE + UTF-8 文件名标志位）
+ * ---------------------------------------------------------------------------
+ * 为什么会自己写：Windows 自带 bsdtar 的 `tar -a -cf xxx.zip` 会把中文文件名按
+ * 本机 ANSI/GBK 字节写入且不置 UTF-8 标志，跨平台解压时 docs 下 20 多个中文文档
+ * 变成乱码（国赛整理提交包时实测发现）。这里只依赖 Node 内置 zlib，字节级可控：
+ *   · 通用标志位 0x0800 → 解压器明确按 UTF-8 解析路径；
+ *   · 逐文件 CRC32、DEFLATE 原始流、本地头 + 中央目录 + EOCD；
+ *   · 提交包约 200 个文件 / 几 MB，不涉及 ZIP64。
+ */
+function writeZipUtf8(sourceDir, zipPath) {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i += 1) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const walk = (dir, acc = []) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, acc);
+      else if (entry.isFile()) acc.push(full);
+    }
+    return acc;
+  };
+  const files = walk(sourceDir).sort();
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  for (const file of files) {
+    const relPath = path.relative(sourceDir, file).split(path.sep).join('/');
+    const name = Buffer.from(relPath, 'utf8');
+    const raw = fs.readFileSync(file);
+    const data = zlib.deflateRawSync(raw, { level: 9 });
+    const method = data.length < raw.length ? 8 : 0;
+    const body = method === 8 ? data : raw;
+    const crc = crc32(raw);
+    const stamp = fs.statSync(file).mtime;
+    const time = (stamp.getHours() << 11) | (stamp.getMinutes() << 5) | Math.floor(stamp.getSeconds() / 2);
+    const date = ((Math.max(1980, stamp.getFullYear()) - 1980) << 9) | ((stamp.getMonth() + 1) << 5) | stamp.getDate();
+    const flags = 0x0800;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt16LE(time, 10);
+    local.writeUInt16LE(date, 12);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    local.writeUInt16LE(0, 28);
+    chunks.push(local, name, body);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0);
+    dir.writeUInt16LE((3 << 8) | 20, 4);
+    dir.writeUInt16LE(20, 6);
+    dir.writeUInt16LE(flags, 8);
+    dir.writeUInt16LE(method, 10);
+    dir.writeUInt16LE(time, 12);
+    dir.writeUInt16LE(date, 14);
+    dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(body.length, 20);
+    dir.writeUInt32LE(raw.length, 24);
+    dir.writeUInt16LE(name.length, 28);
+    dir.writeUInt16LE(0, 30);
+    dir.writeUInt16LE(0, 32);
+    dir.writeUInt16LE(0, 34);
+    dir.writeUInt16LE(0, 36);
+    dir.writeUInt32LE(0, 38);
+    dir.writeUInt32LE(offset, 42);
+    central.push(dir, name);
+    offset += local.length + name.length + body.length;
+  }
+  const centralBuf = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(0, 4);
+  end.writeUInt16LE(0, 6);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(centralBuf.length, 12);
+  end.writeUInt32LE(offset, 16);
+  end.writeUInt16LE(0, 20);
+  fs.writeFileSync(zipPath, Buffer.concat([...chunks, centralBuf, end]));
+}
+
 // ================================================================ 0. 建目录
 log('\n================ 生成国赛提交包 ================\n');
 /**
@@ -189,6 +287,8 @@ const MD_TO_PDF = [
   // 三轮：四份必交材料里的答辩与视频材料（决赛现场答辩占 30%）
   'docs/国赛答辩PPT大纲.md',
   'docs/演示视频讲解稿.md',
+  // 国赛体验优化轮：7 条体验发现的根因、改法、复验数字与截图索引
+  'docs/国赛体验优化落地报告.md',
 ];
 
 if (!NO_PDF) {
@@ -238,13 +338,20 @@ if (!NO_ZIP) {
   const zipPath = path.join(srcDir, '智练SmartFit-源码.zip');
   dir(srcDir);
   fs.rmSync(zipPath, { force: true });
-  const r = spawnSync('tar', ['-a', '-c', '-f', zipPath, '-C', staging, '.'], { stdio: 'inherit' });
+  const before = fs.statSync(staging).isDirectory() ? acc.files : 0;
+  try {
+    writeZipUtf8(staging, zipPath);
+  } catch (err) {
+    console.error('  ✗ 源码 zip 写入失败：', err.message);
+    fs.rmSync(staging, { recursive: true, force: true });
+    process.exit(1);
+  }
   fs.rmSync(staging, { recursive: true, force: true });
-  if (r.status !== 0 || !fs.existsSync(zipPath)) {
+  if (!fs.existsSync(zipPath) || fs.statSync(zipPath).size === 0) {
     log('  ✗ 源码打包失败');
     process.exit(1);
   }
-  log(`  ✓ 2-作品源码/智练SmartFit-源码.zip　${mb(fs.statSync(zipPath).size)}`);
+  log(`  ✓ 2-作品源码/智练SmartFit-源码.zip　${mb(fs.statSync(zipPath).size)}（${before} 个文件，UTF-8 文件名）`);
 } else {
   log('  （--no-zip：跳过）');
 }
@@ -273,6 +380,7 @@ npm run dev        # 后端 :3000 + 前端 :5173 同时启动
 | 命令 | 复算什么 | 输出 |
 | --- | --- | --- |
 | \`node tools/ci.mjs\` | **43 项门禁**：22 个单测 + 食物名匹配回归 25 例 + AI 工具层自检 + 检索基准阈值 + 结构自检 | 控制台（退出码可直接挂流水线） |
+| \`node tools/verify-national-qa.mjs\` | **55 项浏览器回归**：7/30/90 天周期联动、AI 口径、识图三态（含故障注入）、体重确认、60 条计划建议、榜单、390px 十二页顶栏 | 控制台 + 12 张真实截图（需先启动本地服务） |
 | \`npm run mcp:test\` | 5 个 AI 工具（Function Calling / MCP 共用同一实现）真跑一次，确认都能查出真实数据 | 控制台 |
 | \`npm run mcp:list\` | 打印 MCP 工具清单（评审可现场看标准协议暴露了哪些能力） | 控制台 |
 | \`node tools/eval-rag.mjs\` | 检索评测：4 种模式 × dev/val/holdout + 食物别名集 932 条 | \`docs/评测报告-检索.md\` |
@@ -317,6 +425,12 @@ if (!NO_PDF) {
   fs.writeFileSync(path.join(eviDir, 'CI-门禁结果.txt'), `${header}${out}\n\`\`\`\n`, 'utf8');
   log(`  ✓ 3-评测证据/CI-门禁结果.txt　（退出码 ${r.status}）`);
 }
+// 体验优化轮的真实浏览器回归输出（脚本默认只读，异常体重步骤点取消、不写库）
+const qaLog = path.join(ROOT, 'logs', '验收-体验优化-回归输出.txt');
+if (fs.existsSync(qaLog)) {
+  fs.copyFileSync(qaLog, path.join(eviDir, '体验优化-浏览器回归-55项.txt'));
+  log('  ✓ 3-评测证据/体验优化-浏览器回归-55项.txt');
+}
 
 // ================================================================ 5. 4-答辩与演示材料
 log('\n— 4-答辩与演示材料 —');
@@ -332,8 +446,11 @@ put('docs/演示动线.md', pptDir);
 put('docs/演示视频讲解稿.md', pptDir);
 put('docs/演示视频讲解稿.pdf', pptDir);
 // 国赛改进报告：答辩时最有说服力的材料之一（先说清了什么问题、再说怎么改的）
-put('docs/国赛改进报告.pdf', pptDir);
-put('docs/国赛改进报告.md', pptDir, undefined, true);
+  put('docs/国赛改进报告.pdf', pptDir);
+  put('docs/国赛改进报告.md', pptDir, undefined, true);
+  // 本轮体验优化：把 7 条发现逐条落到代码与回归证据，答辩可当场翻开对照
+  put('docs/国赛体验优化落地报告.pdf', pptDir, '国赛体验优化落地报告.pdf');
+  put('docs/国赛体验优化落地报告.md', pptDir, undefined, true);
 
 // ================================================================ 6. 5-界面截图
 log('\n— 5-界面截图 —');
@@ -362,8 +479,8 @@ const README = `# 传智杯国赛 · 参赛作品文件包 · 目录与说明
 | **1-作品文档** | 作品介绍文档（14 页 PDF + 同源 Word，含真实界面截图与照片）+ 技术文档（28 页 PDF + 同源 .docx，含**工具集成 Function Calling + MCP**、社会价值与商业潜力、评测与可信度验证）+ **MCP 与工具集成**（协议设计与验证）+ **社会价值与商业潜力**（需求 / 政策 / 竞品 / 商业模式，35 条引用） | **评审先看这几份** |
 | **2-作品源码** | 完整源码 zip（解压即可 \`npm install && npm run init:db && npm run dev\`）+ 运行与复算说明 | 想看实现细节时解压 |
 | **3-评测证据** | 检索评测 / 图像识别评测 / 真实生活评测 / 失败案例复盘 四份报告（PDF+MD）+ **CI 门禁真实输出存档** | 想验证"数字是真是假"时看 |
-| **4-答辩与演示材料** | 评委质疑应答 + 答辩 PPT 大纲（12 页）+ 演示动线 + 视频讲解稿 + **国赛改进报告**（逐条回应第三方评估报告的 3 P0 + 5 P1 + 4 P2） | 答辩与录屏用 |
-| **5-界面截图** | 桌面端 16 张 + 手机端 18 张，全部为本项目**真实运行**截图 | 快速看产品形态 |
+| **4-答辩与演示材料** | 评委质疑应答 + 答辩 PPT 大纲（12 页）+ 演示动线 + 视频讲解稿 + **国赛改进报告** + **国赛体验优化落地报告**（体验发现 7 条全部关闭，含 55 项回归证据） | 答辩与录屏用 |
+| **5-界面截图** | 全部 ${shots.files} 张（原桌面/手机截图 + 本轮 12 张国赛优化验收截图），均为本项目**真实运行**截图 | 快速看产品形态 |
 | **6-在线演示与仓库地址** | 演示地址、demo 账号、唤醒说明、仓库地址 | 直接点开体验 |
 
 ## 二、30 秒了解这个作品
@@ -376,7 +493,7 @@ const README = `# 传智杯国赛 · 参赛作品文件包 · 目录与说明
 | 图像识别（团队自摄 62 张真实一餐） | 核心主食材命中 **87.6%**、类别 F1 **75.3%**、库内命中 **84.1%** | 评测报告-真实生活 |
 | 图像识别（公开集 44 道菜） | 核心命中 55.3%、类别 F1 46.8%、**非食物拒识 100%（4/4）** | 评测报告-图像识别 |
 | 知识库检索（RAG） | dev Recall@1 **88.9%** / @3 **100%**；val 83.3%；**holdout 40%（照报）**；食物别名集 932 条 **96.89%** | 评测报告-检索 |
-| 工程质量 | 单测 22 项 + 食物匹配回归 25 例 + AI 工具层自检 + **CI 门禁 43 项**（push 即跑） | CI-门禁结果.txt |
+| 工程质量 | 单测 22 项 + 食物匹配回归 25 例 + AI 工具层自检 + **CI 门禁 43 项**（push 即跑）+ **浏览器回归 55 项** | CI-门禁结果.txt、体验优化-浏览器回归-55项.txt |
 | 诚实性 | 最差 6 张照片逐张复盘、公开 Δ=0 与 holdout 40% 两栏不利结果 | 失败案例复盘 |
 
 ## 三、怎么验证我们没说假话（三条命令，离线可跑）
@@ -419,7 +536,7 @@ fs.rmSync(path.join(OUT, '0-目录与说明.print.html'), { force: true });
 log('  ✓ 0-目录与说明.md');
 
 // ================================================================ 8. 6-在线演示与仓库
-const addr = `传智杯省赛参赛作品 · 访问地址
+const addr = `传智杯国赛参赛作品 · 访问地址
 ==================================================
 
 作品：智练 SmartFit —— AI 驱动的个人健康 / 运动管理平台
@@ -440,7 +557,8 @@ https://github.com/L-X-Bit/smartfit-
   1-作品文档/作品介绍文档.pdf        ← 7 项要求 + 界面截图，先看这份
   1-作品文档/智练SmartFit-技术文档.pdf ← 28 页八章（另有同源 .docx），含 AI 技术方案与评测章节
   3-评测证据/                       ← 四份可复算的评测报告 + CI 门禁真实输出
-  4-答辩与演示材料/                  ← 评委质疑应答 + 答辩大纲 + 演示动线
+  3-评测证据/体验优化-浏览器回归-55项.txt ← 本轮真实浏览器回归原始输出
+  4-答辩与演示材料/                  ← 评委质疑应答 + 答辩大纲 + 演示动线 + 国赛体验优化落地报告
 
 【本地运行】（不需要任何密钥）
   解压 2-作品源码/智练SmartFit-源码.zip

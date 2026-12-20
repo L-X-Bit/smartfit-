@@ -14,7 +14,7 @@
     <div class="card">
       <div class="card-title">
         <span>AI 训练计划生成器</span>
-        <span class="ai-chip">{{ aiOnline ? '大模型 · 多阶段 Agent' : '离线规则引擎' }}</span>
+          <span class="ai-chip">{{ planModeText }}</span>
       </div>
 
       <el-form :model="form" label-position="top">
@@ -84,7 +84,19 @@
     </div>
 
     <!-- ==================== ② AI 生成过程（技术亮点） ==================== -->
-    <div v-if="aiMeta" class="card mt-16">
+    <!-- 预置示范计划没有「本次生成」的阶段记录，不能摆一张空白的 AI 过程卡；
+         这里如实说明来源，并引导评委/用户现场生成一次查看真实多阶段流水线。 -->
+    <div v-if="isPresetPlan" class="card mt-16 preset-explain">
+      <span class="preset-icon"><AppIcon name="bulb" :size="18" /></span>
+      <div>
+        <div class="preset-title">当前展示的是预置示范计划</div>
+        <div class="preset-desc">
+          它不是本次实时生成的结果，而是为了让你首次打开就能体验「周计划 + 动作要点 + 打卡联动」。
+          想验证多阶段 Agent，请在上方选好目标后点击「生成我的专属计划」，这里会展示真实的阶段耗时、结构校验与安全审核。
+        </div>
+      </div>
+    </div>
+    <div v-else-if="aiMeta" class="card mt-16">
       <div class="card-title">
         <span>AI 生成过程（可解释性）</span>
         <span class="sub">
@@ -248,7 +260,14 @@ const form = reactive({
 });
 
 const equipmentOptions = ['徒手', '哑铃', '杠铃', '器械', '弹力带', '跑步机', '单车'];
-const aiOnline = computed(() => store.aiStatus?.enabled);
+/** 能力状态未返回前不提前宣称「离线规则引擎」，与全局顶栏/侧栏的三态口径一致。 */
+const planModeText = computed(() => {
+  if (store.aiStatusState === 'ready') return store.aiStatus?.enabled ? '大模型 · 多阶段 Agent' : '离线规则引擎';
+  if (store.aiStatusState === 'error') return 'AI 状态读取失败';
+  return '正在检测 AI 服务…';
+});
+/** 种子计划用 provider=seed 标识；实时生成的计划 provider 为 deepseek 或 fallback。 */
+const isPresetPlan = computed(() => aiMeta.value?.provider === 'seed' || aiMeta.value?.preset === true);
 
 /** 阶段英文名 → 中文展示名 */
 function stageName(stage) {
@@ -444,6 +463,34 @@ onMounted(async () => {
   font-size: 12px;
   color: #92400e;
   line-height: 1.6;
+}
+.preset-explain {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: linear-gradient(120deg, #f0fdf4, #f8fafc);
+  border-color: #d1fae5;
+}
+.preset-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  color: #047857;
+  background: #d1fae5;
+}
+.preset-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-1);
+  margin-bottom: 4px;
+}
+.preset-desc {
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--text-2);
 }
 
 /* ---------------- 计划正文 ---------------- */

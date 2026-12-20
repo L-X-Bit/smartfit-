@@ -105,8 +105,16 @@
           <el-button link type="primary" size="small" @click="$router.push('/food-scan')">
             完整版（含识别历史）→
           </el-button>
-          <span class="ai-chip" :class="{ off: !visionEnabled }">
-            {{ visionEnabled ? '多模态 AI · 视觉识别' : '未配置视觉模型' }}
+          <span class="ai-chip" :class="{ off: store.aiStatusState === 'ready' && !visionEnabled }">
+            {{
+              visionEnabled
+                ? '多模态 AI · 视觉识别已就绪'
+                : store.aiStatusState === 'ready'
+                  ? '识图增强未开启'
+                  : store.aiStatusState === 'error'
+                    ? '识图状态读取失败'
+                    : '正在检测识图能力…'
+            }}
           </span>
         </div>
       </div>
@@ -123,8 +131,15 @@
             <el-button type="primary" class="btn-gradient" :icon="Camera" @click.stop="pickImage('camera')">拍照</el-button>
             <el-button :icon="Picture" @click.stop="pickImage('album')">从相册选择</el-button>
           </div>
-          <div v-if="!visionEnabled" class="vision-warn">
-            <AppIcon name="warn" :size="13" /> 当前未配置视觉模型：在 <code>server/.env</code> 设置 <code>AI_VISION_MODEL</code> 后重启后端即可使用
+          <div v-if="store.aiStatusState === 'ready' && !visionEnabled" class="vision-warn">
+            <AppIcon name="warn" :size="13" /> 当前实例未开启拍照识图，仍可使用下方的手动添加食物。
+          </div>
+          <div v-else-if="store.aiStatusState === 'error'" class="vision-warn">
+            <AppIcon name="warn" :size="13" /> 识图能力状态读取失败，请稍后重试。
+            <button type="button" class="vision-retry" @click="retryAiStatus">重新检测</button>
+          </div>
+          <div v-else-if="!visionEnabled" class="vision-warn">
+            <AppIcon name="clock" :size="13" /> 正在确认后端识图能力，请稍候…
           </div>
         </div>
       </div>
@@ -365,11 +380,22 @@ const visionTotalKcal = computed(() =>
 /** 打开相机或相册 */
 function pickImage(mode = 'album') {
   if (!visionEnabled.value) {
-    ElMessage.warning('未配置视觉模型（AI_VISION_MODEL），无法识别照片');
+    if (store.aiStatusState === 'error') ElMessage.warning('识图能力状态读取失败，请点击「重新检测」');
+    else if (store.aiStatusState === 'ready') ElMessage.warning('当前实例未开启拍照识图，可以使用下方的手动添加食物');
+    else ElMessage.info('正在检测识图能力，请稍候…');
     return;
   }
   const el = mode === 'camera' ? cameraInput.value : albumInput.value;
   el?.click();
+}
+
+/** 状态探测失败后的显式重试；成功后按钮与提示会自动切换为可用态。 */
+async function retryAiStatus() {
+  try {
+    await store.fetchAiStatus();
+  } catch {
+    /* 失败原因由拦截器提示，状态保持 error */
+  }
 }
 
 /** 选中图片 → 压缩 → 自动开始识别 */
@@ -788,6 +814,16 @@ onMounted(async () => {
   border-radius: 8px;
   padding: 8px 10px;
   display: inline-block;
+}
+.vision-retry {
+  border: none;
+  background: transparent;
+  color: var(--brand-dark);
+  font: inherit;
+  font-weight: 700;
+  padding: 0 2px;
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 .vision-body {

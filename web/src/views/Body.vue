@@ -22,7 +22,17 @@
 
         <el-form :model="form" label-position="top">
           <el-form-item label="体重（kg）*">
-            <el-input-number v-model="form.weightKg" :min="20" :max="300" :precision="1" :step="0.1" style="width: 100%" />
+            <el-input-number
+              v-model="form.weightKg"
+              :min="20"
+              :max="300"
+              :precision="1"
+              :step="0.1"
+              :placeholder="weightPlaceholder"
+              style="width: 100%"
+              @change="onWeightChange"
+            />
+            <div class="field-hint">{{ weightHint }}</div>
           </el-form-item>
 
           <div class="row-2">
@@ -165,7 +175,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { Delete } from '@element-plus/icons-vue';
 import dayjsLike from '@/utils/date';
 import { api } from '@/api';
@@ -177,9 +187,12 @@ const loading = ref(false);
 const submitting = ref(false);
 const records = ref([]);
 const analysis = ref({});
+/** 用户是否亲手改过体重：没改过时，刷新后继续带入最新一次记录；改过后不覆盖输入。 */
+const weightTouched = ref(false);
 
 const form = reactive({
-  weightKg: 70,
+  // 不再写死 70：先留空，等最近一条身体记录回来再带入，避免误把 70.0 kg 存进曲线。
+  weightKg: undefined,
   bodyFat: undefined,
   muscleKg: undefined,
   waistCm: undefined,
@@ -189,6 +202,22 @@ const form = reactive({
   sleepHours: undefined,
   recordDate: dayjsLike.today(),
 });
+
+const weightPlaceholder = computed(() => (analysis.value.latest ? `上次 ${analysis.value.latest.weightKg} kg` : '请输入体重'));
+const weightHint = computed(() => {
+  const latest = analysis.value.latest;
+  if (!latest) return '还没有历史体重，请填写本次实测值。';
+  const base = `最近记录（${latest.recordDate}）为 ${Number(latest.weightKg).toFixed(1)} kg`;
+  const current = Number(form.weightKg);
+  if (!weightTouched.value || !Number.isFinite(current)) return `已自动带入${base}，请按今日实测值修改。`;
+  const diff = Number((current - Number(latest.weightKg)).toFixed(1));
+  if (diff === 0) return `${base}，与本次填写一致。`;
+  return `较${base} ${diff > 0 ? '高' : '低'} ${Math.abs(diff).toFixed(1)} kg；变化超过 5 kg 时保存前会二次确认。`;
+});
+
+function onWeightChange() {
+  weightTouched.value = true;
+}
 
 /** 雷达图配置 */
 const radarOption = computed(() => {
@@ -280,14 +309,32 @@ const trendOption = computed(() => {
 
 /** 保存记录 */
 async function submit() {
-  if (!form.weightKg) {
+  const weight = Number(form.weightKg);
+  if (!Number.isFinite(weight) || weight <= 0) {
     ElMessage.warning('请填写体重');
     return;
+  }
+  // 体重是趋势曲线与 AI 画像的核心输入：相对最近记录单次波动 ≥5 kg 时先请用户核对。
+  const latest = analysis.value.latest;
+  const lastWeight = Number(latest?.weightKg);
+  if (latest && Number.isFinite(lastWeight) && Math.abs(weight - lastWeight) >= 5) {
+    const diff = Number((weight - lastWeight).toFixed(1));
+    try {
+      await ElMessageBox.confirm(
+        `本次填写 ${weight.toFixed(1)} kg，较最近记录（${latest.recordDate}）的 ${lastWeight.toFixed(1)} kg ` +
+          `${diff > 0 ? '高' : '低'} ${Math.abs(diff).toFixed(1)} kg。请确认这是同一测量条件下的实测值，而不是把单位或数字输错。`,
+        '请核对体重变化',
+        { confirmButtonText: '确认无误，保存', cancelButtonText: '返回检查', type: 'warning' },
+      );
+    } catch {
+      return; // 用户选择返回检查，不写入数据库
+    }
   }
   submitting.value = true;
   try {
     await api.addBodyRecord({ ...form });
     ElMessage.success('身体数据已记录');
+    weightTouched.value = false;
     await refresh();
   } finally {
     submitting.value = false;
@@ -306,6 +353,8 @@ async function refresh() {
     const [list, ana] = await Promise.all([api.bodyRecords(120), api.bodyAnalysis()]);
     records.value = list;
     analysis.value = ana || {};
+    // 默认值来自最新记录（按日期、写入顺序取最后一条），而不是固定的 70.0。
+    if (!weightTouched.value) form.weightKg = ana?.latest?.weightKg ?? undefined;
   } finally {
     loading.value = false;
   }
@@ -329,6 +378,14 @@ onMounted(refresh);
   width: 100%;
   height: 42px;
   font-weight: 600;
+}
+.field-hint {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-3);
+  text-align: left;
 }
 .tips-box {
   margin-top: 14px;

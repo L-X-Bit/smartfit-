@@ -7,7 +7,7 @@
  * GET    /api/community/posts/:id/comments     评论列表
  * POST   /api/community/posts/:id/comments     发表评论
  * DELETE /api/community/posts/:id              删除自己的帖子
- * GET    /api/community/leaderboard            本周打卡排行榜
+ * GET    /api/community/leaderboard            本周训练时长榜（按累计训练分钟数降序）
  *
  * 热度算法（技术文档「核心功能实现」要点）：
  *   hot_score = 点赞×3 + 评论×5 + 时间衰减因子
@@ -187,7 +187,11 @@ router.delete(
   }),
 );
 
-/** 本周打卡排行榜（社区激励） */
+/**
+ * 本周训练时长榜（社区激励）
+ * 口径：最近 7 天（含今日）按累计 training minutes 降序；分钟数相同再看打卡次数。
+ * 页面标题与副标题必须明确写「训练时长」，不能把时长榜包装成打卡次数榜。
+ */
 router.get(
   '/leaderboard',
   asyncHandler((req, res) => {
@@ -198,7 +202,7 @@ router.get(
               ROUND(SUM(w.duration_min)) AS minutes,
               ROUND(SUM(w.calories)) AS calories
        FROM users u JOIN workout_logs w ON w.user_id = u.id AND w.log_date >= ?
-       GROUP BY u.id ORDER BY minutes DESC LIMIT 10`,
+       GROUP BY u.id ORDER BY minutes DESC, times DESC, u.id ASC LIMIT 10`,
       [from],
     );
     return ok(res, rows.map((r, i) => ({ rank: i + 1, ...r })));

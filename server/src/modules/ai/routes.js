@@ -25,7 +25,7 @@ import { rateLimit } from '../../middleware/common.js';
 import { config } from '../../config/index.js';
 import { aiCapability, visionChat } from '../../ai/provider.js';
 import { coachReply, getHistory, clearHistory, quickSuggestions } from '../../ai/coachAgent.js';
-import { aiStats, logAiCall } from '../../ai/observability.js';
+import { aiStats, logAiCall, AI_STATS_WINDOW_DAYS } from '../../ai/observability.js';
 import { cacheStats } from '../../ai/cache.js';
 import { retrieveFoods } from '../../ai/rag.js';
 
@@ -64,7 +64,8 @@ function nameSimilarity(recognized, standard) {
 
 router.get('/status', asyncHandler((req, res) => ok(res, { ...aiCapability(), cache: cacheStats(), rateLimitPerMin: config.aiRateLimitPerMin })));
 
-router.get('/stats', asyncHandler((req, res) => ok(res, { ...aiStats(Number(req.query.days) || 7), cache: cacheStats() })));
+// 默认近 30 天；只有当调用方显式传 days 时才切换窗口，避免两页默认值不一致。
+router.get('/stats', asyncHandler((req, res) => ok(res, { ...aiStats(Number(req.query.days) || AI_STATS_WINDOW_DAYS), cache: cacheStats() })));
 
 router.get('/suggestions', asyncHandler((req, res) => ok(res, quickSuggestions(req.user.id))));
 

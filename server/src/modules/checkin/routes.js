@@ -5,6 +5,7 @@
  * POST   /api/checkin/logs        新增打卡（后端统一用 MET 公式算热量，防止前端随意填）
  * DELETE /api/checkin/logs/:id    删除打卡
  * GET    /api/checkin/stats       统计：日历热力图 / 连续天数 / 本周汇总 / 分类占比
+ *                                 可选 ?days=7|30|90，按统计周期聚合（不传兼容旧调用方）
  */
 import { Router } from 'express';
 import { z } from 'zod';
@@ -15,6 +16,9 @@ import { calcCalories } from '../../utils/health.js';
 
 const router = Router();
 router.use(requireAuth);
+
+/** 数据可视化页允许的统计周期（白名单同时防止把任意值拼进日期区间） */
+const STATS_RANGE_DAYS = [7, 30, 90];
 
 /** 打卡参数校验（字段名兼容：exerciseName / exercise / name 都认，方便外部联调） */
 const logSchema = z.object({
@@ -111,14 +115,25 @@ router.delete(
 
 /**
  * 打卡统计：一次返回多种图表所需的数据，减少前端请求次数
+ *
+ * 统计口径（国赛体验报告修复）：
+ *   · 传 ?days=7|30|90 时，rows / heatmap / categoryShare / daily / totals
+ *     全部只聚合 [今天-(days-1), 今天] 这一段，前端切换周期不会再只变选中态；
+ *   · daily 是补齐零值后的「连续日期序列」，训练量柱状图不再从稀疏热力点里切；
+ *   · 连续打卡天数仍按截至今天的全部历史计算，不随查看窗口缩水；
+ *   · 不传 days 时保持原行为（近 120 天），打卡日历页无需改动。
  */
 router.get(
   '/stats',
   asyncHandler((req, res) => {
     const t = today();
+    const requested = Number(req.query.days);
+    const selectedDays = STATS_RANGE_DAYS.includes(requested) ? requested : null;
+    const days = selectedDays || 120;
+    const from = shiftDate(t, -(days - 1));
     const rows = all(
-      'SELECT * FROM workout_logs WHERE user_id = ? AND log_date >= ? ORDER BY log_date ASC',
-      [req.user.id, shiftDate(t, -119)],
+      'SELECT * FROM workout_logs WHERE user_id = ? AND log_date >= ? AND log_date <= ? ORDER BY log_date ASC, id ASC',
+      [req.user.id, from, t],
     );
 
     // 1) 日历热力图：日期 → 总时长/次数/消耗
@@ -131,15 +146,22 @@ router.get(
       dayMap.set(r.log_date, item);
     }
 
-    // 2) 连续打卡天数（从今天往前推）
+    // 2) 连续打卡天数（从今天往前推）。单独取较长的日期序列，避免被所选周期截断。
+    const streakDates = new Set(
+      all('SELECT DISTINCT log_date FROM workout_logs WHERE user_id = ? AND log_date <= ? ORDER BY log_date DESC LIMIT 400', [req.user.id, t]).map(
+        (r) => r.log_date,
+      ),
+    );
     let streak = 0;
     let cursor = t;
-    while (dayMap.has(cursor)) {
+    while (streakDates.has(cursor)) {
       streak += 1;
       cursor = shiftDate(cursor, -1);
     }
 
-    // 3) 本周（最近 7 天）汇总
+    const weeklyTarget = get('SELECT weekly_target FROM users WHERE id = ?', [req.user.id])?.weekly_target || 3;
+
+    // 3) 本周（最近 7 天）汇总：供打卡页的四张指标卡使用
     const weekFrom = shiftDate(t, -6);
     const weekRows = rows.filter((r) => r.log_date >= weekFrom);
     const week = {
@@ -147,36 +169,47 @@ router.get(
       minutes: Math.round(weekRows.reduce((s, r) => s + r.duration_min, 0)),
       calories: Math.round(weekRows.reduce((s, r) => s + r.calories, 0)),
       days: new Set(weekRows.map((r) => r.log_date)).size,
-      target: get('SELECT weekly_target FROM users WHERE id = ?', [req.user.id])?.weekly_target || 3,
+      target: weeklyTarget,
     };
 
-    // 4) 分类占比（饼图）
+    // 4) 分类占比（按所选周期内的训练时长汇总）
     const catMap = new Map();
     for (const r of rows) {
       catMap.set(r.category, (catMap.get(r.category) || 0) + r.duration_min);
     }
 
-    // 5) 最近 7 天每日消耗（柱状图）
-    const last7 = [];
-    for (let i = 6; i >= 0; i -= 1) {
+    // 5) 连续日期序列：没有训练的日期补 0，柱状图才能如实显示「休息日」
+    const daily = [];
+    for (let i = days - 1; i >= 0; i -= 1) {
       const d = shiftDate(t, -i);
       const item = dayMap.get(d);
-      last7.push({ date: d, minutes: item?.minutes || 0, calories: Math.round(item?.calories || 0) });
+      daily.push({ date: d, minutes: Math.round(item?.minutes || 0), calories: Math.round(item?.calories || 0) });
     }
+    const last7 = daily.slice(-7);
 
-    // 6) 高频运动 Top5
+    // 6) 高频运动 Top5（按所选周期）
     const nameMap = new Map();
     for (const r of rows) nameMap.set(r.exercise_name, (nameMap.get(r.exercise_name) || 0) + 1);
     const topExercises = [...nameMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count }));
 
+    // 7) 汇总与周期目标：仪表盘、顶部标签都读这一份，避免前端各自计算造成口径漂移
+    const totalDays = new Set(rows.map((r) => r.log_date)).size;
+    const targetDays = Math.max(1, Math.round((weeklyTarget * days) / 7));
+    const rawRate = Math.round((totalDays / targetDays) * 100);
+    const cycle = { days, actualDays: totalDays, targetDays, rate: Math.min(100, rawRate), rawRate };
+
     return ok(res, {
       heatmap: [...dayMap.values()].map((d) => ({ ...d, minutes: Math.round(d.minutes), calories: Math.round(d.calories) })),
+      daily,
+      period: { days, from, to: t },
+      cycle,
       streak,
       week,
       categoryShare: [...catMap.entries()].map(([name, value]) => ({ name, value: Math.round(value) })),
       last7,
       topExercises,
-      totalDays: new Set(rows.map((r) => r.log_date)).size,
+      workoutCount: rows.length,
+      totalDays,
       totalMinutes: Math.round(rows.reduce((s, r) => s + r.duration_min, 0)),
       totalCalories: Math.round(rows.reduce((s, r) => s + r.calories, 0)),
     });

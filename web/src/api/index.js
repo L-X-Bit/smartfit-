@@ -120,7 +120,7 @@ export const api = {
   bodyRecords: (limit = 60) => http.get('/api/body/records', { params: { limit } }),
   addBodyRecord: (data) => http.post('/api/body/records', data),
   deleteBodyRecord: (id) => http.delete(`/api/body/records/${id}`),
-  bodyAnalysis: () => http.get('/api/body/analysis'),
+  bodyAnalysis: (days) => http.get('/api/body/analysis', { params: days ? { days } : undefined }),
 
   // ---------------- 动作库
   exercises: (params) => http.get('/api/exercises', { params }),
@@ -130,7 +130,7 @@ export const api = {
   checkinLogs: (params) => http.get('/api/checkin/logs', { params }),
   addCheckin: (data) => http.post('/api/checkin/logs', data),
   deleteCheckin: (id) => http.delete(`/api/checkin/logs/${id}`),
-  checkinStats: () => http.get('/api/checkin/stats'),
+  checkinStats: (days) => http.get('/api/checkin/stats', { params: days ? { days } : undefined }),
 
   // ---------------- 训练计划
   generatePlan: (data) => http.post('/api/plan/generate', data),
@@ -183,7 +183,7 @@ export const api = {
   revokeSyncToken: (id) => http.delete(`/api/sync/tokens/${id}`),
 
   // ---------------- 仪表盘 ----------------
-  overview: () => http.get('/api/dashboard/overview'),
+  overview: (days) => http.get('/api/dashboard/overview', { params: days ? { days } : undefined }),
 
   // ---------------- 平台元信息（技术架构 / 创新点页用，数字全部来自后端真实统计） ----------------
   architecture: () => http.get('/api/meta/architecture'),

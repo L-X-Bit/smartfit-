@@ -10,6 +10,12 @@
 import { run, get, all } from '../db/index.js';
 
 /**
+ * AI 运行统计的统一默认口径：近 30 天（含今日）。
+ * 个人中心与技术架构页都从这里取数，禁止各自再写一个 7 或 30 的魔法数字。
+ */
+export const AI_STATS_WINDOW_DAYS = 30;
+
+/**
  * 记录一次 AI 调用
  * @param {object} p
  */
@@ -38,8 +44,17 @@ export function logAiCall({
   }
 }
 
-/** AI 运行统计：给「AI 技术亮点」页面用的真实数据 */
-export function aiStats(days = 7) {
+/**
+ * AI 运行统计：给「个人中心」「技术架构」两页共用的真实数据
+ * @param {number} [days=AI_STATS_WINDOW_DAYS] 统计窗口，默认近 30 天（含今日）
+ *
+ * 取数口径：ai_call_logs 全表按 created_at 落在窗口内的调用逐条计数；
+ * cache_hit=1 记为缓存命中，fallback=1 记为智能容错，其余记为模型直连。
+ */
+export function aiStats(days = AI_STATS_WINDOW_DAYS) {
+  const numericDays = Number(days);
+  const windowDays = Number.isFinite(numericDays) && numericDays > 0 ? Math.min(365, Math.round(numericDays)) : AI_STATS_WINDOW_DAYS;
+  const modifier = `-${windowDays} days`;
   const rows = all(
     `SELECT scene,
             COUNT(*) AS total,
@@ -51,13 +66,14 @@ export function aiStats(days = 7) {
      FROM ai_call_logs
      WHERE created_at >= datetime('now','localtime', ?)
      GROUP BY scene`,
-    [`-${days} days`],
+    [modifier],
   );
   const totalRow = get(
     `SELECT COUNT(*) AS total, SUM(cache_hit) AS cached, SUM(fallback) AS fb, AVG(latency_ms) AS avg
      FROM ai_call_logs WHERE created_at >= datetime('now','localtime', ?)`,
-    [`-${days} days`],
+    [modifier],
   );
+  const bounds = get(`SELECT datetime('now','localtime', ?) AS since, datetime('now','localtime') AS until`, [modifier]);
 
   /**
    * 口径说明（国赛评审会问「降级率 18% 是不是说 AI 有 18% 概率失败？」）
@@ -79,7 +95,8 @@ export function aiStats(days = 7) {
   const needModel = direct + care;
 
   return {
-    days,
+    days: windowDays,
+    window: { since: bounds?.since || '', until: bounds?.until || '' },
     totalCalls: total,
     cacheHitRate: total ? Number((cached / total).toFixed(3)) : 0,
     /** 智能容错命中率（原「降级率」：措辞改了，口径不变，历史数据仍然可读） */

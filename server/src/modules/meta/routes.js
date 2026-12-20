@@ -11,7 +11,7 @@
  *
  * 数据分四组：
  *   · knowledge  知识库规模（动作 / 食物 / 指南）
- *   · ai         AI 能力状态 + 近 30 天调用统计（可观测性）
+ *   · ai         AI 能力状态 + 统一口径的调用统计（可观测性，默认近 30 天）
  *   · journey    演示账号 60 天的真实使用轨迹（"真实用户价值"的证据）
  *   · benchmark  离线评测结果（来自 docs/评测报告-*.md，可复跑）
  */
@@ -93,12 +93,12 @@ router.get(
       aliases: get('SELECT COUNT(*) AS c FROM foods WHERE aliases IS NOT NULL AND aliases != ?', ['[]'])?.c || 0,
     };
 
-    // ---------- AI 能力 + 30 天统计 ----------
-    const stats30 = aiStats(30);
+    // ---------- AI 能力 + 统一口径统计（与个人中心共用 aiStats 默认窗口，不再各写各的天数） ----------
+    const stats = aiStats();
     const ai = {
       ...aiCapability(),
       cache: cacheStats(),
-      stats: stats30,
+      stats,
       rateLimitPerMin: config.aiRateLimitPerMin,
       maxAttempts: config.ai.maxAttempts,
       cacheTtlMin: Math.round((config.aiCacheTtlMs || 0) / 60000),
