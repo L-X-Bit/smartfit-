@@ -169,14 +169,28 @@ async function main() {
     }
   }
   async function go(route, marker, timeoutMs = 30000) {
-    await cdp.send('Page.navigate', { url: APP + route });
-    const shell = await waitFor(cdp, `document.readyState === 'complete' && Boolean(document.querySelector('.topbar .page-title'))`, timeoutMs);
-    must(shell, `${route} 应用外壳未渲染`);
-    if (marker) {
-      const ok = await waitFor(cdp, `document.body.innerText.includes(${JSON.stringify(marker)})`, timeoutMs);
-      must(ok, `${route} 未等到文案「${marker}」`);
+    let lastReason = '';
+    // 公网免费实例偶发单次导航被网关重置/资源未回来：只重试导航这一层，不掩盖真正的页面断言失败。
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      await cdp.send('Page.navigate', { url: APP + route }).catch(() => {});
+      const shell = await waitFor(cdp, `document.readyState === 'complete' && Boolean(document.querySelector('.topbar .page-title'))`, timeoutMs);
+      if (!shell) {
+        lastReason = `${route} 应用外壳未渲染（第 ${attempt} 次）`;
+        await sleep(1200);
+        continue;
+      }
+      if (marker) {
+        const ok = await waitFor(cdp, `document.body.innerText.includes(${JSON.stringify(marker)})`, 18000);
+        if (!ok) {
+          lastReason = `${route} 未等到文案「${marker}」（第 ${attempt} 次）`;
+          await sleep(1000);
+          continue;
+        }
+      }
+      await sleep(450);
+      return;
     }
-    await sleep(450);
+    throw new Error(lastReason || `${route} 导航失败`);
   }
 
   try {
@@ -250,7 +264,9 @@ async function main() {
     console.log('\n② AI 运行统计 · 两页同一口径');
     await viewport(1440, 1120, false);
     await go('/profile', 'AI 运行统计');
-    must(await waitFor(cdp, `(() => { const c = [...document.querySelectorAll('.card')].find((x) => x.innerText.includes('AI 运行统计')); return c && /近\\s*30\\s*天/.test(c.innerText) && c.querySelector('.stat-mini .sm-value'); })()`, 20000), '个人中心 AI 统计未加载');
+    // 线上免费实例偶尔较慢：必须等到卡片里的调用数与刚取回的接口基线一致、平台信息也渲染完，
+    // 否则会把「骨架先渲染为 0，异步数据还在路上」误判成产品口径不一致（页面本身有加载态，无需改）。
+    must(await waitFor(cdp, `(() => { const c = [...document.querySelectorAll('.card')].find((x) => x.innerText.includes('AI 运行统计')); const v = Number((c?.querySelector('.stat-mini .sm-value')?.innerText || '').replace(/[^0-9]/g, '')); const p = [...document.querySelectorAll('.card')].find((x) => x.innerText.includes('平台信息')); return Boolean(c) && /近\\s*30\\s*天/.test(c.innerText) && v === ${aiProfile.totalCalls} && /已启用/.test(p?.innerText || ''); })()`, 30000), '个人中心 AI 统计/平台信息未加载完成');
     const profileView = await cdp.eval(`(() => {
       const c = [...document.querySelectorAll('.card')].find((x) => x.innerText.includes('AI 运行统计'));
       const text = c.innerText;
@@ -266,7 +282,7 @@ async function main() {
     await cdp.shot('desktop-profile-ai-window.png');
 
     await go('/architecture', '技术架构与创新点');
-    must(await waitFor(cdp, `[...document.querySelectorAll('.hero-kpis .kpi-l')].some((x) => /AI 调用/.test(x.innerText)) && [...document.querySelectorAll('.honest')].some((x) => x.innerText.includes('真实调用'))`, 20000), '技术架构 AI 指标未加载');
+    must(await waitFor(cdp, `(() => { const k = [...document.querySelectorAll('.hero-kpis .kpi')].find((x) => /AI 调用/.test(x.innerText)); const v = Number((k?.querySelector('.kpi-v')?.innerText || '').trim()); const h = [...document.querySelectorAll('.honest li')].find((x) => x.innerText.includes('真实调用')); return v === ${arch.ai.stats.totalCalls} && Boolean(h) && h.innerText.includes(String(v)); })()`, 30000), '技术架构 AI 指标未加载完成');
     const archView = await cdp.eval(`(() => {
       const k = [...document.querySelectorAll('.hero-kpis .kpi')].find((x) => x.innerText.includes('AI 调用'));
       return { label: k?.querySelector('.kpi-l')?.innerText.trim() || '', value: Number(k?.querySelector('.kpi-v')?.innerText.trim()), honest: [...document.querySelectorAll('.honest li')].find((x) => x.innerText.includes('真实调用'))?.innerText.replace(/\\s+/g, ' ').trim() || '' };
